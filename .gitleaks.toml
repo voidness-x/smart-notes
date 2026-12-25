@@ -1,0 +1,15 @@
+title = "Smart Notes Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow explicit non-secret placeholder templates"
+paths = [
+  '''\.env\.example$''',
+  '''^\.github/workflows/ci\.yml$''',
+]
+regexes = [
+  '''placeholder(-anon-key|-openai-key)?''',
+  '''your-project-ref''',
+]

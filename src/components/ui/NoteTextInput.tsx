@@ -46,13 +46,12 @@ type Props = {
     isCollaborative?: boolean;
 };
 
-let updateTimeout: NodeJS.Timeout;
-let titleUpdateTimeout: NodeJS.Timeout;
-let noteTextUpdateTimeout: NodeJS.Timeout;
-
 function NoteTextInput({noteId, startingNoteText, startingTags = [], startingTitle = "", isCollaborative = false}: Props) {
     const noteIdParam = useSearchParams().get("noteId") || ""
     const {noteText, setNoteText, noteTitle, setNoteTitle, noteTags, setNoteTags} = useNote();
+    const updateTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+    const titleUpdateTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+    const noteTextUpdateTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
     
     // Ref to prevent circular updates when programmatically setting content
     const isUpdatingFromStateRef = useRef(false);
@@ -155,8 +154,8 @@ function NoteTextInput({noteId, startingNoteText, startingTags = [], startingTit
 
             // Debounced update to global state (for sidebar sync)
             // Only update if content actually changed
-            clearTimeout(noteTextUpdateTimeout);
-            noteTextUpdateTimeout = setTimeout(() => {
+            clearTimeout(noteTextUpdateTimeoutRef.current);
+            noteTextUpdateTimeoutRef.current = setTimeout(() => {
                 // Double-check we're not in the middle of a programmatic update
                 if (!isUpdatingFromStateRef.current) {
                     setNoteText(html);
@@ -165,8 +164,8 @@ function NoteTextInput({noteId, startingNoteText, startingTags = [], startingTit
 
             // Debounced save to database
         setSaveStatus("saving");
-        clearTimeout(updateTimeout);
-        updateTimeout = setTimeout(async () => {
+        clearTimeout(updateTimeoutRef.current);
+        updateTimeoutRef.current = setTimeout(async () => {
                 // Mark as local update to prevent real-time subscription from triggering
                 if (isCollaborative && noteIdParam === noteId) {
                     markLocalUpdate();
@@ -368,8 +367,8 @@ function NoteTextInput({noteId, startingNoteText, startingTags = [], startingTit
         }
         
         // Debounced save - save "No title" if empty
-        clearTimeout(titleUpdateTimeout);
-        titleUpdateTimeout = setTimeout(async () => {
+        clearTimeout(titleUpdateTimeoutRef.current);
+        titleUpdateTimeoutRef.current = setTimeout(async () => {
             // Mark as local update for collaborative notes
             if (isCollaborative && noteIdParam === noteId) {
                 markLocalUpdate();
