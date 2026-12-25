@@ -122,6 +122,8 @@ model SupportTicket {
   description String
   photoUrl    String?
   status      String    @default("sent") // sent | being_processed | complete
+  priority    String    @default("normal") // low | normal | high | urgent
+  category    String    @default("general") // bug | feature | account | general
   handledById String?
   handledAt   DateTime?
   solution    String?
@@ -133,5 +135,6 @@ model SupportTicket {
 
   @@index([userId])
   @@index([status])
+  @@index([status, priority])
   @@index([handledById])
 }

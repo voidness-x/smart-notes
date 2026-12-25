@@ -40,6 +40,20 @@ describe("HTML sanitization", () => {
     expect(isValidImageUrl("data:image/webp;base64,UklGRg==")).toBe(true);
   });
 
+  it("allows safe Tiptap task lists and neutralizes unsafe input elements", () => {
+    const taskHtml =
+      '<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><label><input type="checkbox" checked="checked" onfocus="alert(1)"><span></span></label><div><p>Done</p></div></li></ul><input type="text" value="bad" onclick="alert(2)">';
+    const clean = sanitizeNoteHTML(taskHtml);
+    expect(clean).toContain('data-type="taskList"');
+    expect(clean).toContain('data-type="taskItem"');
+    expect(clean).toContain('data-checked="true"');
+    expect(clean).toContain('type="checkbox"');
+    expect(clean).toContain('checked="checked"');
+    expect(clean).not.toContain('type="text"');
+    expect(clean).not.toContain("onfocus");
+    expect(clean).not.toContain("onclick");
+  });
+
   it("validates UUID format", () => {
     expect(isValidUUID("550e8400-e29b-41d4-a716-446655440000")).toBe(true);
     expect(isValidUUID("not-a-uuid")).toBe(false);

@@ -190,7 +190,39 @@ export const rejectInviteAction = async (inviteId: string) => {
   }
 };
 
-export const acceptInviteByTokenAction = async (inviteToken: string) => {
+export async function getNoteCollaboratorsAction(noteId: string) {
+  try {
+    const { noteId: validId } = await validateNoteAccess(noteId, true);
+    const note = await prisma.note.findUnique({
+      where: { id: validId },
+      select: {
+        collaborators: {
+          select: { id: true, email: true, name: true, avatarUrl: true },
+        },
+      },
+    });
+    return { errorMessage: null, collaborators: note?.collaborators ?? [] };
+  } catch (error) {
+    return { ...safeError(error, "Failed to load collaborators."), collaborators: [] };
+  }
+}
+
+export async function removeCollaboratorAction(noteId: string, collaboratorId: string) {
+  try {
+    const { noteId: validId } = await validateNoteAccess(noteId, true);
+    if (!isValidUUID(collaboratorId)) throw new Error("Invalid user ID");
+
+    await prisma.note.update({
+      where: { id: validId },
+      data: { collaborators: { disconnect: { id: collaboratorId } } },
+    });
+    return { errorMessage: null };
+  } catch (error) {
+    return safeError(error, "Failed to remove collaborator.");
+  }
+}
+
+export async function acceptInviteByTokenAction(inviteToken: string) {
   try {
     const user = await requireAuth();
     const validToken = validate(inviteTokenSchema, inviteToken);

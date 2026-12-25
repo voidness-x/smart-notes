@@ -8,21 +8,27 @@ import {
   emailSchema,
   supportDescriptionSchema,
   supportTitleSchema,
+  ticketCategorySchema,
+  ticketPrioritySchema,
 } from "@/lib/validation";
 
 const userSelect = { id: true, name: true, email: true };
 
-export const createSupportTicketAction = async (
+export async function createSupportTicketAction(
   email: string,
   title: string,
   description: string,
   photoUrl?: string,
-) => {
+  priority = "normal",
+  category = "general",
+) {
   try {
     const user = await requireAuth();
     const validEmail = validate(emailSchema, email);
     const validTitle = validate(supportTitleSchema, title);
     const validDescription = validate(supportDescriptionSchema, description);
+    const validPriority = validate(ticketPrioritySchema, priority);
+    const validCategory = validate(ticketCategorySchema, category);
 
     if (photoUrl && !isValidImageUrl(photoUrl, 5_000_000)) {
       return {
@@ -38,6 +44,8 @@ export const createSupportTicketAction = async (
         title: validTitle,
         description: validDescription,
         photoUrl: photoUrl || null,
+        priority: validPriority,
+        category: validCategory,
         status: "sent",
       },
     });
@@ -45,9 +53,9 @@ export const createSupportTicketAction = async (
   } catch (error) {
     return { ...safeError(error, "Failed to create ticket."), success: false };
   }
-};
+}
 
-export const getMySupportTicketsAction = async () => {
+export async function getMySupportTicketsAction() {
   try {
     const user = await requireAuth();
     const tickets = await prisma.supportTicket.findMany({
@@ -59,9 +67,9 @@ export const getMySupportTicketsAction = async () => {
   } catch (error) {
     return { ...safeError(error, "Failed to load tickets."), tickets: [] };
   }
-};
+}
 
-export const getAllSupportTicketsAction = async () => {
+export async function getAllSupportTicketsAction() {
   try {
     await requireRole(["admin", "supervisor"]);
     const tickets = await prisma.supportTicket.findMany({
@@ -75,9 +83,9 @@ export const getAllSupportTicketsAction = async () => {
   } catch (error) {
     return { ...safeError(error, "Failed to load tickets."), tickets: [] };
   }
-};
+}
 
-export const assignTicketAction = async (ticketId: string) => {
+export async function assignTicketAction(ticketId: string) {
   try {
     const user = await requireRole(["admin", "supervisor"]);
     if (!isValidUUID(ticketId)) throw new Error("Invalid ticket");
@@ -93,17 +101,71 @@ export const assignTicketAction = async (ticketId: string) => {
   } catch (error) {
     return { ...safeError(error, "Failed to assign ticket."), success: false };
   }
-};
+}
 
-export const updateTicketStatusAction = async (
+export async function unassignTicketAction(ticketId: string) {
+  try {
+    await requireRole(["admin", "supervisor"]);
+    if (!isValidUUID(ticketId)) throw new Error("Invalid ticket");
+    await prisma.supportTicket.update({
+      where: { id: ticketId },
+      data: {
+        handledById: null,
+        handledAt: null,
+        status: "sent",
+      },
+    });
+    return { errorMessage: null, success: true };
+  } catch (error) {
+    return { ...safeError(error, "Failed to unassign ticket."), success: false };
+  }
+}
+
+export async function reopenTicketAction(ticketId: string) {
+  try {
+    await requireRole(["admin", "supervisor"]);
+    if (!isValidUUID(ticketId)) throw new Error("Invalid ticket");
+    await prisma.supportTicket.update({
+      where: { id: ticketId },
+      data: {
+        status: "being_processed",
+        satisfied: null,
+      },
+    });
+    return { errorMessage: null, success: true };
+  } catch (error) {
+    return { ...safeError(error, "Failed to reopen ticket."), success: false };
+  }
+}
+
+export async function updateTicketPriorityAction(
+  ticketId: string,
+  priority: "low" | "normal" | "high" | "urgent",
+) {
+  try {
+    await requireRole(["admin", "supervisor"]);
+    if (!isValidUUID(ticketId)) throw new Error("Invalid ticket");
+    const validPriority = validate(ticketPrioritySchema, priority);
+    await prisma.supportTicket.update({
+      where: { id: ticketId },
+      data: { priority: validPriority },
+    });
+    return { errorMessage: null, success: true };
+  } catch (error) {
+    return { ...safeError(error, "Failed to update priority."), success: false };
+  }
+}
+
+export async function updateTicketStatusAction(
   ticketId: string,
   status: "sent" | "being_processed" | "complete",
   solution?: string,
-) => {
+) {
   try {
     const user = await requireRole(["admin", "supervisor"]);
     if (!isValidUUID(ticketId)) throw new Error("Invalid ticket");
-    const validSolution = solution !== undefined ? validate(commentSchema, solution) : undefined;
+    const validSolution =
+      solution !== undefined ? validate(commentSchema, solution) : undefined;
 
     const existing = await prisma.supportTicket.findUnique({
       where: { id: ticketId },
@@ -125,12 +187,12 @@ export const updateTicketStatusAction = async (
   } catch (error) {
     return { ...safeError(error, "Failed to update ticket."), success: false };
   }
-};
+}
 
-export const submitTicketSatisfactionAction = async (
+export async function submitTicketSatisfactionAction(
   ticketId: string,
   satisfied: boolean,
-) => {
+) {
   try {
     const user = await requireAuth();
     if (!isValidUUID(ticketId)) throw new Error("Invalid ticket");
@@ -151,9 +213,9 @@ export const submitTicketSatisfactionAction = async (
   } catch (error) {
     return { ...safeError(error, "Failed to save feedback."), success: false };
   }
-};
+}
 
-export const getTicketStatsAction = async () => {
+export async function getTicketStatsAction() {
   try {
     await requireRole(["admin", "supervisor"]);
     const grouped = await prisma.supportTicket.groupBy({
@@ -184,4 +246,4 @@ export const getTicketStatsAction = async () => {
   } catch (error) {
     return { ...safeError(error, "Failed to load ticket stats."), stats: [] };
   }
-};
+}

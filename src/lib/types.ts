@@ -2,6 +2,9 @@ export type ActionResult<T = undefined> = T extends undefined
   ? { errorMessage: string | null; success?: boolean }
   : { errorMessage: string | null; data?: T; success?: boolean };
 
+export type TicketPriority = "low" | "normal" | "high" | "urgent";
+export type TicketCategory = "bug" | "feature" | "account" | "general";
+
 export type UserSummary = {
   id: string;
   email: string;
@@ -35,10 +38,15 @@ export type AdminUserItem = {
   id: string;
   email: string;
   name: string | null;
+  avatarUrl?: string | null;
   role: string;
   blocked: boolean;
   createdAt: Date | string;
   lastActiveAt: Date | string | null;
+  _count?: {
+    notes: number;
+    supportTickets: number;
+  };
 };
 
 export type SupportTicketItem = {
@@ -49,9 +57,12 @@ export type SupportTicketItem = {
   description: string;
   photoUrl: string | null;
   status: string;
+  priority: string;
+  category: string;
   solution: string | null;
   satisfied: boolean | null;
   createdAt: Date | string;
+  handledAt?: Date | string | null;
   handledById: string | null;
   handledBy?: { id: string; name: string | null; email: string } | null;
   user?: { id: string; name: string | null; email: string } | null;

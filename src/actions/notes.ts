@@ -75,7 +75,34 @@ export const deleteNoteAction = async (noteId: string) => {
   }
 };
 
-export const togglePinAction = async (noteId: string) => {
+export async function duplicateNoteAction(noteId: string) {
+  try {
+    const { noteId: validId, user } = await validateNoteAccess(noteId);
+    const source = await prisma.note.findUnique({
+      where: { id: validId },
+      select: { title: true, text: true, tags: true, notebookId: true, authorId: true },
+    });
+    if (!source) throw new Error("Note not found");
+
+    const newId = uuidv4();
+    const baseTitle = (source.title || "Untitled").trim();
+    await prisma.note.create({
+      data: {
+        id: newId,
+        authorId: user.id,
+        title: `${baseTitle} (Copy)`.slice(0, 500),
+        text: source.text,
+        tags: source.tags,
+        notebookId: source.authorId === user.id ? source.notebookId : null,
+      },
+    });
+    return { errorMessage: null, noteId: newId };
+  } catch (error) {
+    return { ...safeError(error, "Failed to duplicate note."), noteId: null };
+  }
+}
+
+export async function togglePinAction(noteId: string) {
   try {
     const { noteId: validId } = await validateNoteAccess(noteId);
     const note = await prisma.note.findUnique({

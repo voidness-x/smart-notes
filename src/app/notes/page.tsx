@@ -123,6 +123,7 @@ export default async function NotesPage({ searchParams }: Props) {
         <NewNoteButton user={user} defaultNotebookId={notebookParam} />
       </div>
       <NoteTextInput
+        key={noteId || "empty"}
         noteId={noteId}
         startingNoteText={note?.text || ""}
         startingTags={note?.tags || []}
