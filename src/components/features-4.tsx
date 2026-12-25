@@ -1,68 +1,89 @@
-import { BookOpen, Shield, Users, Sparkles, FileDown, Zap } from "lucide-react";
+import {
+  BookOpen,
+  Command,
+  FileDown,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from "lucide-react";
 
 const features = [
   {
     icon: BookOpen,
-    title: "Notebooks & Organization",
+    title: "Notebooks, Pinning & Archive",
     description:
-      "Group notes into color-coded notebooks, pin favorites, archive completed drafts, and filter by tags or instant search.",
+      "Organize notes into notebooks, pin priorities to the top, archive finished work, and filter instantly by tags or fuzzy search.",
+    span: "md:col-span-2",
   },
   {
-    icon: Shield,
-    title: "Security First",
+    icon: Sparkles,
+    title: "AI Q&A Assistant",
     description:
-      "Strict input validation, server-side HTML sanitization, Supabase Auth, and automated CI/CD security scanning on every release.",
+      "Summarize notes, extract action items, and query your entire workspace in seconds with safe plain-text responses.",
+    span: "",
   },
   {
     icon: Users,
     title: "Real-Time Collaboration",
     description:
-      "Invite teammates via secure link or user ID and co-edit notes live with automatic sync and graceful polling fallback.",
+      "Invite teammates via secure link or User ID, co-edit live with Supabase Realtime, and revoke access per collaborator anytime.",
+    span: "",
   },
   {
-    icon: Sparkles,
-    title: "AI Assistant",
+    icon: Command,
+    title: "Command Palette (⌘K)",
     description:
-      "Ask questions across all of your active notes to summarize ideas, extract action items, and find answers in seconds.",
+      "Jump to any note, create drafts, toggle themes, or navigate straight to Support and Reviews without lifting your hands.",
+    span: "md:col-span-2",
   },
   {
     icon: FileDown,
     title: "PDF & Markdown",
     description:
-      "Import existing PDFs straight into editable notes and export clean PDF or Markdown files with a single click.",
+      "Import validated PDFs into editable notes and export crisp PDF or Markdown files in one click.",
+    span: "md:col-span-2",
   },
   {
-    icon: Zap,
-    title: "Fast & Responsive",
+    icon: ShieldCheck,
+    title: "Zero-Trust Security",
     description:
-      "Built on Next.js 16 and React 19 with debounced autosave, dark mode, and a distraction-free workspace on every screen.",
+      "Row Level Security in Postgres, strict HTML sanitization, Zod validation, and SHA-pinned CI/CD scanning on every push.",
+    span: "",
   },
 ];
 
 export default function Features() {
   return (
-    <section id="features" className="bg-background py-16 md:py-24">
-      <div className="mx-auto max-w-5xl space-y-12 px-6">
-        <div className="mx-auto max-w-xl space-y-4 text-center">
-          <h2 className="text-balance text-4xl font-medium lg:text-5xl">
-            Everything you need to think clearly
+    <section id="features" className="bg-background border-t py-20 md:py-28">
+      <div className="mx-auto max-w-6xl space-y-12 px-6">
+        <div className="max-w-2xl space-y-4">
+          <p className="text-muted-foreground font-mono text-xs uppercase tracking-widest">
+            Features
+          </p>
+          <h2 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">
+            Everything you need to capture and refine ideas.
           </h2>
-          <p className="text-muted-foreground">
-            Smart Notes combines a calm rich-text editor with notebooks, real-time
-            collaboration, export tools, and AI insights.
+          <p className="text-muted-foreground max-w-xl text-base">
+            Designed around a quiet monochrome canvas so nothing competes with your
+            writing.
           </p>
         </div>
 
-        <div className="grid divide-x divide-y border sm:grid-cols-2 lg:grid-cols-3">
-          {features.map(({ icon: Icon, title, description }) => (
-            <div key={title} className="space-y-3 p-8 md:p-10">
-              <div className="flex items-center gap-2">
-                <Icon className="text-primary size-4" />
-                <h3 className="text-sm font-semibold">{title}</h3>
+        <div className="grid gap-4 md:grid-cols-3">
+          {features.map(({ icon: Icon, title, description, span }) => (
+            <div
+              key={title}
+              className={`bg-card hover:bg-muted/40 group flex flex-col justify-between gap-6 rounded-2xl border p-7 transition-colors duration-200 ${span}`}
+            >
+              <div className="bg-muted flex size-10 items-center justify-center rounded-lg border">
+                <Icon className="text-foreground size-4" />
               </div>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                {description}
-              </p>
+              <div className="space-y-2">
+                <h3 className="text-base font-semibold tracking-tight">{title}</h3>
+                <p className="text-muted-foreground text-sm leading-relaxed">
+                  {description}
+                </p>
+              </div>
             </div>
           ))}
         </div>

@@ -6,6 +6,14 @@ if (process.env.VERCEL_URL) {
 }
 
 const nextConfig: NextConfig = {
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "avatars.githubusercontent.com",
+      },
+    ],
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: "3mb",

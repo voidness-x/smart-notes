@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
-import "@/styles/globals.css";
-import { Toaster } from "sonner"
-import { ThemeProvider } from "@/providers/ThemeProvider";
 
 export const metadata: Metadata = {
-  title: "Control Panel - Smart Notes",
+  title: "Control Panel",
   description: "Admin and Supervisor Control Panel",
 };
 
@@ -13,18 +10,5 @@ export default function ControlLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return (
-    <ThemeProvider
-      attribute="class"
-      defaultTheme="system"
-      enableSystem
-      disableTransitionOnChange
-    >
-      <div className="flex min-h-screen w-full flex-col">
-        {children}
-      </div>
-      <Toaster />
-    </ThemeProvider>
-  );
+  return <div className="flex min-h-screen w-full flex-col">{children}</div>;
 }
-
