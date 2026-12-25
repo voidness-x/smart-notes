@@ -69,11 +69,19 @@ export function sanitizeNoteHTML(dirty: string): string {
       "code",
       "pre",
       "blockquote",
+      "hr",
+      "div",
+      "label",
+      "span",
+      "input",
       "img",
     ],
     allowedAttributes: {
       a: ["href", "title", "target", "rel", "class"],
       img: ["src", "alt", "width", "height", "class"],
+      ul: ["data-type"],
+      li: ["data-type", "data-checked"],
+      input: ["type", "checked", "disabled"],
       p: ["style"],
       h1: ["style"],
       h2: ["style"],
@@ -97,6 +105,15 @@ export function sanitizeNoteHTML(dirty: string): string {
           rel: "noopener noreferrer nofollow",
         },
       }),
+      input: (tagName, attribs) => {
+        if ((attribs.type || "").toLowerCase() !== "checkbox") {
+          return { tagName: "span", attribs: {} };
+        }
+        const safeAttribs: Record<string, string> = { type: "checkbox" };
+        if (attribs.checked !== undefined) safeAttribs.checked = "checked";
+        if (attribs.disabled !== undefined) safeAttribs.disabled = "disabled";
+        return { tagName, attribs: safeAttribs };
+      },
       img: (tagName, attribs) => {
         const src = attribs.src || "";
         const isSafeHttps = src.startsWith("https://");
@@ -110,10 +127,7 @@ export function sanitizeNoteHTML(dirty: string): string {
   });
 }
 
-export function isValidImageUrl(
-  url: string,
-  maxBytes = 2_000_000,
-): boolean {
+export function isValidImageUrl(url: string, maxBytes = 2_000_000): boolean {
   if (!url || typeof url !== "string" || url.length > maxBytes) {
     return false;
   }
@@ -132,10 +146,7 @@ export function isValidUUID(uuid: string): boolean {
   return UUID_REGEX.test(uuid);
 }
 
-export async function canAccessNote(
-  noteId: string,
-  userId: string,
-): Promise<boolean> {
+export async function canAccessNote(noteId: string, userId: string): Promise<boolean> {
   try {
     const note = await prisma.note.findUnique({
       where: { id: noteId },
@@ -150,10 +161,7 @@ export async function canAccessNote(
   }
 }
 
-export async function isNoteAuthor(
-  noteId: string,
-  userId: string,
-): Promise<boolean> {
+export async function isNoteAuthor(noteId: string, userId: string): Promise<boolean> {
   try {
     const note = await prisma.note.findUnique({
       where: { id: noteId },

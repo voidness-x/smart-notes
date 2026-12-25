@@ -7,9 +7,11 @@ import { toast } from "sonner";
 import {
   Archive,
   BookOpen,
+  Check,
   FileText,
   FolderPlus,
   Loader2,
+  Pencil,
   SearchIcon,
   Star,
   Tag as TagIcon,
@@ -22,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import {
   createNotebookAction,
   deleteNotebookAction,
+  updateNotebookAction,
 } from "@/actions/notebooks";
 import { togglePinAction } from "@/actions/notes";
 import useNote from "@/hooks/useNote";
@@ -32,12 +35,12 @@ import DeleteNoteButton from "./DeleteNoteButton";
 type ViewFilter = "all" | "pinned" | "archived";
 
 const NOTEBOOK_COLORS = [
+  "#18181b",
   "#6366f1",
   "#0ea5e9",
   "#10b981",
   "#f59e0b",
   "#ef4444",
-  "#ec4899",
 ];
 
 type Props = {
@@ -48,7 +51,7 @@ type Props = {
 export default function SidebarGroupContent({ notes, notebooks }: Props) {
   const router = useRouter();
   const noteIdParam = useSearchParams().get("noteId") || "";
-  const { noteText, noteTitle, noteTags } = useNote();
+  const { activeNoteId, noteText, noteTitle, noteTags } = useNote();
 
   const [searchText, setSearchText] = useState("");
   const [view, setView] = useState<ViewFilter>("all");
@@ -59,6 +62,9 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
   const [showNewNotebook, setShowNewNotebook] = useState(false);
   const [newNotebookName, setNewNotebookName] = useState("");
   const [newNotebookColor, setNewNotebookColor] = useState(NOTEBOOK_COLORS[0]);
+  const [editingNotebookId, setEditingNotebookId] = useState<string | null>(null);
+  const [editNotebookName, setEditNotebookName] = useState("");
+  const [editNotebookColor, setEditNotebookColor] = useState(NOTEBOOK_COLORS[0]);
   const [isPending, startTransition] = useTransition();
 
   const mergedNotes = useMemo(() => {
@@ -66,7 +72,9 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
       .filter((note) => !deletedIds.has(note.id))
       .map((note) => {
         const pinned = pinOverrides[note.id] ?? note.pinned;
-        if (note.id !== noteIdParam) return { ...note, pinned };
+        if (note.id !== activeNoteId || note.id !== noteIdParam) {
+          return { ...note, pinned };
+        }
         return {
           ...note,
           pinned,
@@ -79,7 +87,7 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
         return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
       });
-  }, [notes, deletedIds, pinOverrides, noteIdParam, noteText, noteTitle, noteTags]);
+  }, [notes, deletedIds, pinOverrides, activeNoteId, noteIdParam, noteText, noteTitle, noteTags]);
 
   const allTags = useMemo(() => {
     const set = new Set<string>();
@@ -143,6 +151,29 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
     });
   };
 
+  const startEditNotebook = (nb: NotebookItem) => {
+    setEditingNotebookId(nb.id);
+    setEditNotebookName(nb.name);
+    setEditNotebookColor(nb.color);
+  };
+
+  const handleSaveEditNotebook = () => {
+    if (!editingNotebookId || !editNotebookName.trim()) return;
+    startTransition(async () => {
+      const res = await updateNotebookAction(editingNotebookId, {
+        name: editNotebookName.trim(),
+        color: editNotebookColor,
+      });
+      if (res.errorMessage) {
+        toast.error(res.errorMessage);
+        return;
+      }
+      setEditingNotebookId(null);
+      toast.success("Notebook updated");
+      router.refresh();
+    });
+  };
+
   const handleDeleteNotebook = (id: string, name: string) => {
     startTransition(async () => {
       const result = await deleteNotebookAction(id);
@@ -159,10 +190,10 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
   return (
     <SidebarGroupContentCN className="flex h-full flex-col gap-3">
       <div className="relative flex items-center">
-        <SearchIcon className="text-muted-foreground absolute left-2 size-4" />
+        <SearchIcon className="text-muted-foreground absolute left-2.5 size-3.5" />
         <Input
-          className="bg-muted pl-8"
-          placeholder="Search notes..."
+          className="bg-muted/60 h-8 pl-8 text-xs"
+          placeholder="Filter notes..."
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
         />
@@ -189,9 +220,9 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
         ))}
       </div>
 
-      <div className="space-y-1.5 border-y py-2">
+      <div className="space-y-1.5 border-y py-2.5">
         <div className="flex items-center justify-between px-1">
-          <span className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide">
+          <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-wider">
             <BookOpen className="size-3" />
             Notebooks
           </span>
@@ -208,7 +239,7 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
         </div>
 
         {showNewNotebook && (
-          <div className="space-y-2 rounded-md border p-2">
+          <div className="bg-background space-y-2 rounded-lg border p-2">
             <Input
               value={newNotebookName}
               onChange={(e) => setNewNotebookName(e.target.value)}
@@ -225,7 +256,7 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
                     type="button"
                     onClick={() => setNewNotebookColor(color)}
                     className={`size-4 rounded-full border ${
-                      newNotebookColor === color ? "ring-primary ring-2 ring-offset-1" : ""
+                      newNotebookColor === color ? "ring-ring ring-2 ring-offset-1" : ""
                     }`}
                     style={{ backgroundColor: color }}
                     aria-label={`Select color ${color}`}
@@ -249,6 +280,59 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
           <div className="space-y-0.5">
             {notebooks.map((nb) => {
               const active = selectedNotebookId === nb.id;
+              const isEditing = editingNotebookId === nb.id;
+
+              if (isEditing) {
+                return (
+                  <div key={nb.id} className="bg-background space-y-1.5 rounded-md border p-1.5">
+                    <Input
+                      value={editNotebookName}
+                      onChange={(e) => setEditNotebookName(e.target.value)}
+                      className="h-6 text-xs"
+                      maxLength={60}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleSaveEditNotebook();
+                        if (e.key === "Escape") setEditingNotebookId(null);
+                      }}
+                    />
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="flex gap-1">
+                        {NOTEBOOK_COLORS.map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            onClick={() => setEditNotebookColor(color)}
+                            className={`size-3.5 rounded-full border ${
+                              editNotebookColor === color ? "ring-ring ring-1 ring-offset-1" : ""
+                            }`}
+                            style={{ backgroundColor: color }}
+                            aria-label={`Set color ${color}`}
+                          />
+                        ))}
+                      </div>
+                      <div className="flex gap-0.5">
+                        <button
+                          type="button"
+                          onClick={handleSaveEditNotebook}
+                          className="text-foreground hover:bg-accent rounded p-0.5"
+                          aria-label="Save notebook"
+                        >
+                          <Check className="size-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingNotebookId(null)}
+                          className="text-muted-foreground hover:bg-accent rounded p-0.5"
+                          aria-label="Cancel edit"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={nb.id}
@@ -265,22 +349,32 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
                     }}
                   >
                     <span
-                      className="size-2.5 shrink-0 rounded-full"
+                      className="size-2 shrink-0 rounded-full"
                       style={{ backgroundColor: nb.color }}
                     />
                     <span className="truncate">{nb.name}</span>
-                    <span className="text-muted-foreground ml-auto text-[10px]">
+                    <span className="text-muted-foreground ml-auto font-mono text-[10px] tabular-nums">
                       {nb._count?.notes ?? 0}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteNotebook(nb.id, nb.name)}
-                    className="text-muted-foreground hover:text-destructive ml-1 opacity-0 transition-opacity group-hover:opacity-100"
-                    aria-label={`Delete notebook ${nb.name}`}
-                  >
-                    <Trash2 className="size-3" />
-                  </button>
+                  <div className="ml-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                    <button
+                      type="button"
+                      onClick={() => startEditNotebook(nb)}
+                      className="text-muted-foreground hover:text-foreground p-0.5"
+                      aria-label={`Rename notebook ${nb.name}`}
+                    >
+                      <Pencil className="size-2.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteNotebook(nb.id, nb.name)}
+                      className="text-muted-foreground hover:text-destructive p-0.5"
+                      aria-label={`Delete notebook ${nb.name}`}
+                    >
+                      <Trash2 className="size-2.5" />
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -295,7 +389,7 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
               variant="default"
               size="sm"
               onClick={() => setSelectedTag(null)}
-              className="h-6 px-2 text-xs"
+              className="h-6 px-2 font-mono text-[11px]"
             >
               {selectedTag}
               <X className="ml-1 size-3" />
@@ -310,9 +404,9 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
                 variant="outline"
                 size="sm"
                 onClick={() => setSelectedTag(tag)}
-                className="h-6 px-2 text-xs"
+                className="h-6 px-2 font-mono text-[11px]"
               >
-                <TagIcon className="mr-1 size-3" />
+                <TagIcon className="mr-1 size-2.5" />
                 {tag}
               </Button>
             ))}
@@ -323,7 +417,7 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
         {filteredNotes.map((note) => (
           <div
             key={note.id}
-            className="group relative flex items-center justify-between rounded-md border border-transparent px-1 py-0.5 hover:border-border"
+            className="group relative flex items-center justify-between rounded-md border border-transparent px-1 py-0.5 transition-colors hover:border-border"
           >
             <SelectNoteButton note={note} onTogglePin={handleTogglePin} />
             <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
