@@ -23,9 +23,7 @@ type Props = {
 
 function AskAIButton({ user }: Props) {
   const router = useRouter();
-
   const [isPending, startTransition] = useTransition();
-
   const [open, setOpen] = useState(false);
   const [questionText, setQuestionText] = useState("");
   const [questions, setQuestions] = useState<string[]>([]);
@@ -50,35 +48,33 @@ function AskAIButton({ user }: Props) {
   const handleInput = () => {
     const textarea = textareaRef.current;
     if (!textarea) return;
-
     textarea.style.height = "auto";
     textarea.style.height = `${textarea.scrollHeight}px`;
-  };
-
-  const handleClickInput = () => {
-    textareaRef.current?.focus();
-  };
-
-  const handleSubmit = () => {
-    if (!questionText.trim()) return;
-
-    const newQuestions = [...questions, questionText];
-    setQuestions(newQuestions);
-    setQuestionText("");
-    setTimeout(scrollToBottom, 100);
-
-    startTransition(async () => {
-      const response = await askAIAboutNotesAction(newQuestions, responses);
-      setResponses((prev) => [...prev, response]);
-
-      setTimeout(scrollToBottom, 100);
-    });
   };
 
   const scrollToBottom = () => {
     contentRef.current?.scrollTo({
       top: contentRef.current.scrollHeight,
       behavior: "smooth",
+    });
+  };
+
+  const handleSubmit = () => {
+    const trimmed = questionText.trim();
+    if (!trimmed || isPending) return;
+
+    const newQuestions = [...questions, trimmed];
+    setQuestions(newQuestions);
+    setQuestionText("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
+    setTimeout(scrollToBottom, 100);
+
+    startTransition(async () => {
+      const response = await askAIAboutNotesAction(newQuestions, responses);
+      setResponses((prev) => [...prev, response]);
+      setTimeout(scrollToBottom, 100);
     });
   };
 
@@ -101,47 +97,54 @@ function AskAIButton({ user }: Props) {
         <DialogHeader>
           <DialogTitle>Ask AI About Your Notes</DialogTitle>
           <DialogDescription>
-            Out AI can answer questions about all of your notes
+            Our AI can answer questions about all of your notes.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="mt-4 flex flex-col gap-8">
+        <div className="mt-4 flex flex-col gap-6">
           {questions.map((question, index) => (
             <Fragment key={index}>
-              <p className="bg-muted text-muted-foreground ml-auto max-w-[60%] rounded-md px-2 py-1 text-sm">
+              <p className="bg-muted text-muted-foreground ml-auto max-w-[75%] whitespace-pre-wrap rounded-md px-3 py-2 text-sm">
                 {question}
               </p>
               {responses[index] && (
-                <p
-                  className="bot-response text-muted-foreground text-sm"
-                  dangerouslySetInnerHTML={{ __html: responses[index] }}
-                />
+                <div className="bot-response text-foreground bg-muted/40 max-w-[85%] whitespace-pre-wrap rounded-md px-3 py-2 text-sm leading-relaxed">
+                  {responses[index]}
+                </div>
               )}
             </Fragment>
           ))}
-          {isPending && <p className="animate-pulse text-sm">Thinking...</p>}
+          {isPending && (
+            <p className="animate-pulse text-sm text-muted-foreground">
+              Thinking...
+            </p>
+          )}
         </div>
 
         <div
           className="mt-auto flex cursor-text flex-col rounded-lg border p-4"
-          onClick={handleClickInput}
+          onClick={() => textareaRef.current?.focus()}
         >
           <Textarea
             ref={textareaRef}
             placeholder="Ask me anything about your notes..."
             className="placeholder:text-muted-foreground resize-none rounded-none border-none bg-transparent p-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-            style={{
-              minHeight: "0",
-              lineHeight: "normal",
-            }}
+            style={{ minHeight: "0", lineHeight: "normal" }}
             rows={1}
             onInput={handleInput}
             onKeyDown={handleKeyDown}
             value={questionText}
             onChange={(e) => setQuestionText(e.target.value)}
+            disabled={isPending}
           />
-          <Button className="ml-auto size-8 rounded-full">
-            <ArrowUpIcon className="text-background" />
+          <Button
+            type="button"
+            onClick={handleSubmit}
+            disabled={isPending || !questionText.trim()}
+            className="ml-auto mt-2 size-8 rounded-full"
+            aria-label="Send question"
+          >
+            <ArrowUpIcon className="text-background size-4" />
           </Button>
         </div>
       </DialogContent>

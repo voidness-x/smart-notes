@@ -1,29 +1,27 @@
-# Security note
+# Security Policy
 
-This repository is a study project and is not intended for production use or public hosting.
+## Reporting a Vulnerability
 
-## What this means
+If you discover a security vulnerability in **Smart Notes**, please do **not** open a public issue.
 
-- Keep all API keys, database credentials, and auth secrets in local-only environment files.
-- Do not publish real credentials or personal data.
-- Treat any production-style configuration as an example, not as a deployment blueprint.
+Instead, report it privately via GitHub Security Advisories:
+1. Go to the **Security** tab of this repository.
+2. Select **Advisories** -> **Report a vulnerability**.
 
-## General best practices used in the project
+Or contact the maintainer at `contact@voidness.dev` with:
+- A clear description of the vulnerability and its potential impact.
+- Steps to reproduce or a minimal proof of concept.
+- Any suggested remediation (optional).
 
-- Validate user input before processing it.
-- Use server-side auth checks for protected actions.
-- Keep sensitive configuration out of source control.
-- Logging should be limited to non-sensitive operational messages.
+## Security Controls
 
-## This repo is for learning
+This repository enforces automated defense-in-depth checks on every Pull Request and on a weekly schedule:
 
-The code demonstrates patterns for:
-
-- Next.js app architecture
-- Prisma database access
-- server actions
-- authentication flows
-- AI-powered note analysis
-- collaboration and support features
-
-It is not a production-hardened system and should not be treated as one.
+- **Secret Scanning:** GitHub Secret Scanning + Push Protection, Gitleaks (full git history), and TruffleHog (verified secrets).
+- **SAST:** GitHub CodeQL (`javascript-typescript`, `security-extended`) and Semgrep (TypeScript, Next.js, OWASP Top 10, secrets).
+- **Dependency & Supply Chain:** `pnpm audit --audit-level=high`, Trivy filesystem scan, GitHub Dependency Review, and weekly Dependabot updates.
+- **Application Controls:**
+  - Server-side Zod input validation and strict `sanitize-html` allowlisting.
+  - Authentication, authorization, and blocked-account enforcement inside Server Actions.
+  - Security headers (CSP, HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`).
+  - Zero `dangerouslySetInnerHTML` rendering of untrusted or AI-generated content.

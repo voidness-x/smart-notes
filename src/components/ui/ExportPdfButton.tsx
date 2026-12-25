@@ -31,7 +31,7 @@ export default function ExportPdfButton({ noteId, user }: Props) {
 
     startTransition(async () => {
       const result = await exportNoteAsPdfAction(noteId, noteTitle, noteText);
-      if (result?.errorMessage || !result?.pdfBase64) {
+      if (result?.errorMessage || !("pdfBase64" in result) || !result.pdfBase64) {
         toast.error(result?.errorMessage || "Failed to export note.");
         return;
       }

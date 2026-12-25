@@ -42,9 +42,10 @@ function ForgotPasswordForm() {
       const supabase = createClient();
       // Always use the current window location origin (works in all environments)
       // This ensures mobile devices get the correct production URL, not localhost
-      const baseUrl = typeof window !== 'undefined' 
-        ? window.location.origin
-        : (process.env.NEXT_PUBLIC_BASE_URL || 'https://smart-notes-olive-alpha.vercel.app');
+      const baseUrl =
+        typeof window !== "undefined"
+          ? window.location.origin
+          : process.env.NEXT_PUBLIC_APP_URL || "https://smartnotes.voidness.dev";
 
       const { error } = await supabase.auth.resetPasswordForEmail(emailValidation.data, {
         redirectTo: `${baseUrl}/reset-password`,

@@ -4,7 +4,7 @@ import { prisma } from "@/db/prisma";
 import { handleError } from "@/lib/utils";
 import { ChatCompletionMessageParam } from "openai/resources/index.mjs";
 import openai from "@/openai";
-import { sanitizeHTML } from "@/lib/security";
+import { sanitizeNoteHTML } from "@/lib/security";
 import { noteIdSchema, noteTextSchema, noteTitleSchema, noteTagsSchema, questionSchema } from "@/lib/validation";
 import { requireAuth, validateNoteAccess, validate } from "@/lib/helpers";
 import pdfParse from "pdf-parse";
@@ -28,7 +28,7 @@ export const createNoteAction = async (noteId: string) => {
 export const updateNoteAction = async (noteId: string, text: string) => {
   try {
     const { noteId: validId } = await validateNoteAccess(noteId);
-    const validText = validate(noteTextSchema, text);
+    const validText = sanitizeNoteHTML(validate(noteTextSchema, text));
     await prisma.note.update({
       where: { id: validId },
       data: { text: validText },
@@ -124,7 +124,7 @@ export const importPdfNoteAction = async (formData: FormData) => {
 
     const content =
       paragraphs.length > 0
-        ? paragraphs.map((paragraph) => `<p>${sanitizeHTML(paragraph)}</p>`).join("")
+        ? paragraphs.map((paragraph) => `<p>${sanitizeNoteHTML(paragraph)}</p>`).join("")
         : "<p></p>";
 
     const derivedTitle =

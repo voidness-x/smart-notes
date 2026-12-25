@@ -4,6 +4,7 @@ import { handleError } from "@/lib/utils";
 import { prisma } from "@/db/prisma";
 import { emailSchema, supportTitleSchema, supportDescriptionSchema } from "@/lib/validation";
 import { requireAuth, validate, requireRole } from "@/lib/helpers";
+import { isValidImageUrl } from "@/lib/security";
 
 export const createSupportTicketAction = async (
   email: string,
@@ -17,8 +18,8 @@ export const createSupportTicketAction = async (
     const validTitle = validate(supportTitleSchema, title);
     const validDescription = validate(supportDescriptionSchema, description);
 
-    if (photoUrl && (photoUrl.length > 5000000 || !photoUrl.startsWith("data:image/"))) {
-      return { errorMessage: "Invalid image", success: false };
+    if (photoUrl && !isValidImageUrl(photoUrl, 5_000_000)) {
+      return { errorMessage: "Invalid image. Only PNG, JPEG, WebP, or GIF images are allowed.", success: false };
     }
 
     const ticket = await prisma.supportTicket.create({

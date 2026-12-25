@@ -68,7 +68,7 @@ function ProfileDialog({ user, onClose }: Props) {
   const [deletePassword, setDeletePassword] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const nameUpdateTimeoutRef = useRef<NodeJS.Timeout>();
+  const nameUpdateTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
   // Load pending invites
   useEffect(() => {

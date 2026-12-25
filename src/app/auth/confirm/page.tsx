@@ -6,7 +6,7 @@ import { createClient } from "@/auth/client";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { ensureUserInDatabase } from "@/actions/users";
+import { syncAuthenticatedUserAction } from "@/actions/users";
 
 function ConfirmEmailContent() {
   const router = useRouter();
@@ -41,10 +41,7 @@ function ConfirmEmailContent() {
         console.log("User already has an active session, email is confirmed");
         // User is already logged in, so email is confirmed - show success
         try {
-          const dbResult = await ensureUserInDatabase(
-            existingSession.user.id,
-            existingSession.user.email || ""
-          );
+          const dbResult = await syncAuthenticatedUserAction();
           if (dbResult.errorMessage) {
             console.error("Failed to ensure user in database:", dbResult.errorMessage);
           } else {
@@ -131,10 +128,7 @@ function ConfirmEmailContent() {
         
         // Ensure user exists in database (in case it wasn't created during signup)
         try {
-          const dbResult = await ensureUserInDatabase(
-            activeSession.user.id,
-            activeSession.user.email || ""
-          );
+          const dbResult = await syncAuthenticatedUserAction();
           if (dbResult.errorMessage) {
             console.error("Failed to ensure user in database:", dbResult.errorMessage);
             // Continue anyway - user can still login
@@ -164,10 +158,7 @@ function ConfirmEmailContent() {
         
         // Ensure user exists in database
         try {
-          const dbResult = await ensureUserInDatabase(
-            sessionData.user.id,
-            sessionData.user.email || ""
-          );
+          const dbResult = await syncAuthenticatedUserAction();
           if (dbResult.errorMessage) {
             console.error("Failed to ensure user in database:", dbResult.errorMessage);
           } else {
@@ -196,10 +187,7 @@ function ConfirmEmailContent() {
         if (finalSessionCheck?.user) {
           console.log("Session found after error - confirmation actually succeeded!");
           try {
-            const dbResult = await ensureUserInDatabase(
-              finalSessionCheck.user.id,
-              finalSessionCheck.user.email || ""
-            );
+            const dbResult = await syncAuthenticatedUserAction();
             if (dbResult.errorMessage) {
               console.error("Failed to ensure user in database:", dbResult.errorMessage);
             }

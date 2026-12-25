@@ -39,14 +39,14 @@ export default function ImportPdfButton({ user }: Props) {
 
     startTransition(async () => {
       const result = await importPdfNoteAction(formData);
-      if (result?.errorMessage) {
-        toast.error(result.errorMessage);
+      if (result?.errorMessage || !("noteId" in result) || !result.noteId) {
+        toast.error(result?.errorMessage || "Failed to import PDF.");
         event.target.value = "";
         return;
       }
 
       toast.success("PDF imported successfully.");
-      router.push(`/notes?noteId=${result?.noteId}`);
+      router.push(`/notes?noteId=${result.noteId}`);
       event.target.value = "";
     });
   };
