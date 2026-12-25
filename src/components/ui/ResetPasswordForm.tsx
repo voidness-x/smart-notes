@@ -18,59 +18,26 @@ export default function ResetPasswordForm() {
   const [status, setStatus] = useState<"checking" | "valid" | "invalid">("checking");
 
   useEffect(() => {
+    const supabase = createClient();
     let active = true;
 
-    async function verifyResetSession() {
-      const supabase = createClient();
-      const hashParams = new URLSearchParams(window.location.hash.slice(1));
-      const queryParams = new URLSearchParams(window.location.search);
-
-      const { data: existing } = await supabase.auth.getSession();
-      if (existing.session) {
-        window.history.replaceState(null, "", window.location.pathname);
-        if (active) setStatus("valid");
-        return;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if ((event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") && session) {
+        setStatus("valid");
       }
+    });
 
-      const code = hashParams.get("code") || queryParams.get("code");
-      const accessToken = hashParams.get("access_token") || queryParams.get("access_token");
-      const refreshToken = hashParams.get("refresh_token") || queryParams.get("refresh_token");
-      const type = hashParams.get("type") || queryParams.get("type");
+    supabase.auth.getUser().then(({ data }) => {
+      if (!active) return;
+      setStatus((prev) => (prev === "valid" || data.user ? "valid" : "invalid"));
+    });
 
-      if (code) {
-        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-        if (!error && data.session) {
-          window.history.replaceState(null, "", window.location.pathname);
-          if (active) setStatus("valid");
-          return;
-        }
-        const { data: otpData, error: otpErr } = await supabase.auth.verifyOtp({
-          token_hash: code,
-          type: "recovery",
-        });
-        if (!otpErr && otpData.session) {
-          window.history.replaceState(null, "", window.location.pathname);
-          if (active) setStatus("valid");
-          return;
-        }
-      } else if (type === "recovery" && accessToken && refreshToken) {
-        const { data, error } = await supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken,
-        });
-        if (!error && data.session) {
-          window.history.replaceState(null, "", window.location.pathname);
-          if (active) setStatus("valid");
-          return;
-        }
-      }
-
-      if (active) setStatus("invalid");
-    }
-
-    verifyResetSession();
     return () => {
       active = false;
+      subscription.unsubscribe();
     };
   }, []);
 

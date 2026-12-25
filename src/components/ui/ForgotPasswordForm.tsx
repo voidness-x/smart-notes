@@ -31,7 +31,7 @@ export default function ForgotPasswordForm() {
         typeof window !== "undefined" ? window.location.origin : getSiteUrl();
 
       await supabase.auth.resetPasswordForEmail(validated.data, {
-        redirectTo: `${baseUrl}/reset-password`,
+        redirectTo: `${baseUrl}/auth/callback?next=/reset-password`,
       });
 
       toast.success("If an account exists, a reset link has been sent.");

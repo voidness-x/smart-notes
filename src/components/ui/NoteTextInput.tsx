@@ -77,9 +77,7 @@ export default function NoteTextInput({
   const [notebookId, setNotebookId] = useState<string>(startingNotebookId ?? "");
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "">("");
   const [isCompressingImage, setIsCompressingImage] = useState(false);
-  const [stats, setStats] = useState(() =>
-    computeStats(startingNoteText.replace(/<[^>]*>/g, "")),
-  );
+  const [stats, setStats] = useState({ words: 0, chars: 0, readingMinutes: 1 });
 
   useEffect(() => {
     setNoteText(startingNoteText);
@@ -110,6 +108,9 @@ export default function NoteTextInput({
     ],
     content: startingNoteText,
     immediatelyRender: false,
+    onCreate: ({ editor: ed }) => {
+      setStats(computeStats(ed.getText()));
+    },
     editorProps: {
       attributes: {
         class: "min-h-[50vh] p-4 focus:outline-none prose prose-sm dark:prose-invert max-w-none",

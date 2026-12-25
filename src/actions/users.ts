@@ -167,7 +167,7 @@ export const resetPasswordAction = async (email: string) => {
 
     const { auth } = await createClient();
     await auth.resetPasswordForEmail(emailRes.data, {
-      redirectTo: `${getSiteUrl()}/reset-password`,
+      redirectTo: `${getSiteUrl()}/auth/callback?next=/reset-password`,
     });
 
     return { errorMessage: null };
