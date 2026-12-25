@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { getUser } from "@/auth/server";
+import { prisma } from "@/db/prisma";
 import {
   Sidebar,
   SidebarContent,
@@ -6,33 +8,44 @@ import {
   SidebarGroup,
   SidebarGroupLabel,
 } from "@/components/ui/sidebar";
-import { prisma } from "@/db/prisma";
-import { Note } from "@prisma/client";
-import Link from "next/link";
+import type { NotebookItem, NoteItem } from "@/lib/types";
 import SidebarGroupContent from "./SidebarGroupContent";
 import ReviewButton from "./ReviewButton";
 import SupportButton from "./SupportButton";
 
-async function AppSidebar() {
+export default async function AppSidebar() {
   const user = await getUser();
-
-  let notes: Note[] = [];
+  let notes: NoteItem[] = [];
+  let notebooks: NotebookItem[] = [];
 
   if (user) {
     try {
-      notes = await prisma.note.findMany({
-        where: {
-          OR: [
-            { authorId: user.id },
-            { collaborators: { some: { id: user.id } } },
-          ],
-        },
-        orderBy: {
-          updatedAt: "desc",
-        },
-      });
-    } catch (error) {
-      console.error("AppSidebar: Database error loading notes:", error);
+      const [fetchedNotes, fetchedNotebooks] = await Promise.all([
+        prisma.note.findMany({
+          where: {
+            OR: [
+              { authorId: user.id },
+              { collaborators: { some: { id: user.id } } },
+            ],
+          },
+          orderBy: [{ pinned: "desc" }, { updatedAt: "desc" }],
+        }),
+        prisma.notebook.findMany({
+          where: { authorId: user.id },
+          orderBy: { name: "asc" },
+          select: {
+            id: true,
+            name: true,
+            color: true,
+            _count: { select: { notes: true } },
+          },
+        }),
+      ]);
+      notes = fetchedNotes;
+      notebooks = fetchedNotebooks;
+    } catch {
+      notes = [];
+      notebooks = [];
     }
   }
 
@@ -52,9 +65,7 @@ async function AppSidebar() {
               </p>
             )}
           </SidebarGroupLabel>
-          {user && (
-            <SidebarGroupContent notes={notes} />
-          )}
+          {user && <SidebarGroupContent notes={notes} notebooks={notebooks} />}
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
@@ -64,5 +75,3 @@ async function AppSidebar() {
     </Sidebar>
   );
 }
-
-export default AppSidebar;

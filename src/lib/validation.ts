@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 export const noteIdSchema = z.string().uuid();
+export const notebookIdSchema = z.string().uuid();
+export const notebookNameSchema = z.string().min(1).max(60).trim();
+export const notebookColorSchema = z
+  .string()
+  .regex(/^#[0-9a-f]{6}$/i, "Invalid hex color");
 export const noteTextSchema = z.string().max(5_000_000);
 export const noteTitleSchema = z.string().max(500).trim();
 export const noteTagsSchema = z

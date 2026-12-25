@@ -1,27 +1,53 @@
-"use server"
+"use server";
 
 import { prisma } from "@/db/prisma";
-import { handleError } from "@/lib/utils";
-import { ChatCompletionMessageParam } from "openai/resources/index.mjs";
 import openai from "@/openai";
+import { requireAuth, safeError, validate, validateNoteAccess } from "@/lib/helpers";
 import { sanitizeNoteHTML } from "@/lib/security";
-import { noteIdSchema, noteTextSchema, noteTitleSchema, noteTagsSchema, questionSchema } from "@/lib/validation";
-import { requireAuth, validateNoteAccess, validate } from "@/lib/helpers";
-import pdfParse from "pdf-parse";
-import { v4 as uuidv4 } from "uuid";
+import { toSafeFileName } from "@/lib/markdown";
 import { htmlToPlainText } from "@/lib/utils";
-import { PDFDocument as PdfLibDocument, StandardFonts } from "pdf-lib";
+import {
+  notebookIdSchema,
+  noteIdSchema,
+  noteTagsSchema,
+  noteTextSchema,
+  noteTitleSchema,
+  questionSchema,
+} from "@/lib/validation";
+import pdfParse from "pdf-parse";
+import { PDFDocument, StandardFonts } from "pdf-lib";
+import { v4 as uuidv4 } from "uuid";
 
-export const createNoteAction = async (noteId: string) => {
+const MAX_PDF_BYTES = 3 * 1024 * 1024;
+const MAX_AI_CONTEXT_CHARS = 32_000;
+
+export const createNoteAction = async (noteId: string, notebookId?: string | null) => {
   try {
     const user = await requireAuth();
-    validate(noteIdSchema, noteId);
+    const validId = validate(noteIdSchema, noteId);
+    let validNotebookId: string | null = null;
+
+    if (notebookId) {
+      const checked = validate(notebookIdSchema, notebookId);
+      const owned = await prisma.notebook.findFirst({
+        where: { id: checked, authorId: user.id },
+        select: { id: true },
+      });
+      if (owned) validNotebookId = owned.id;
+    }
+
     await prisma.note.create({
-      data: { id: noteId, authorId: user.id, text: "", title: "No title" },
+      data: {
+        id: validId,
+        authorId: user.id,
+        text: "",
+        title: "No title",
+        notebookId: validNotebookId,
+      },
     });
     return { errorMessage: null };
   } catch (error) {
-    return handleError(error);
+    return safeError(error, "Failed to create note.");
   }
 };
 
@@ -35,62 +61,105 @@ export const updateNoteAction = async (noteId: string, text: string) => {
     });
     return { errorMessage: null };
   } catch (error) {
-    return handleError(error);
+    return safeError(error, "Failed to save note.");
   }
 };
 
 export const deleteNoteAction = async (noteId: string) => {
   try {
     const { noteId: validId, user } = await validateNoteAccess(noteId, true);
-    await prisma.note.delete({
-      where: { id: validId, authorId: user.id },
-    });
+    await prisma.note.delete({ where: { id: validId, authorId: user.id } });
     return { errorMessage: null };
   } catch (error) {
-    return handleError(error);
+    return safeError(error, "Failed to delete note.");
   }
 };
 
 export const togglePinAction = async (noteId: string) => {
   try {
     const { noteId: validId } = await validateNoteAccess(noteId);
-    const note = await prisma.note.findUnique({ where: { id: validId } });
+    const note = await prisma.note.findUnique({
+      where: { id: validId },
+      select: { pinned: true },
+    });
     if (!note) throw new Error("Note not found");
-    await prisma.note.update({
+    const updated = await prisma.note.update({
       where: { id: validId },
       data: { pinned: !note.pinned },
+      select: { pinned: true },
     });
-    return { errorMessage: null, success: true };
+    return { errorMessage: null, success: true, pinned: updated.pinned };
   } catch (error) {
-    return { ...handleError(error), success: false };
+    return { ...safeError(error, "Failed to update pin."), success: false };
+  }
+};
+
+export const toggleArchiveAction = async (noteId: string) => {
+  try {
+    const { noteId: validId } = await validateNoteAccess(noteId, true);
+    const note = await prisma.note.findUnique({
+      where: { id: validId },
+      select: { archived: true },
+    });
+    if (!note) throw new Error("Note not found");
+    const updated = await prisma.note.update({
+      where: { id: validId },
+      data: { archived: !note.archived, pinned: false },
+      select: { archived: true },
+    });
+    return { errorMessage: null, success: true, archived: updated.archived };
+  } catch (error) {
+    return { ...safeError(error, "Failed to update archive."), success: false };
+  }
+};
+
+export const moveNoteToNotebookAction = async (
+  noteId: string,
+  notebookId: string | null,
+) => {
+  try {
+    const { noteId: validId, user } = await validateNoteAccess(noteId, true);
+    let targetNotebookId: string | null = null;
+
+    if (notebookId) {
+      const checked = validate(notebookIdSchema, notebookId);
+      const owned = await prisma.notebook.findFirst({
+        where: { id: checked, authorId: user.id },
+        select: { id: true },
+      });
+      if (!owned) throw new Error("Notebook not found");
+      targetNotebookId = owned.id;
+    }
+
+    await prisma.note.update({
+      where: { id: validId },
+      data: { notebookId: targetNotebookId },
+    });
+    return { errorMessage: null };
+  } catch (error) {
+    return safeError(error, "Failed to move note.");
   }
 };
 
 export const updateNoteTagsAction = async (noteId: string, tags: string[]) => {
   try {
     const { noteId: validId } = await validateNoteAccess(noteId);
-    const validTags = validate(noteTagsSchema, tags);
-    await prisma.note.update({
-      where: { id: validId },
-      data: { tags: validTags },
-    });
+    const validTags = Array.from(new Set(validate(noteTagsSchema, tags).filter(Boolean)));
+    await prisma.note.update({ where: { id: validId }, data: { tags: validTags } });
     return { errorMessage: null };
   } catch (error) {
-    return handleError(error);
+    return safeError(error, "Failed to update tags.");
   }
 };
 
 export const updateNoteTitleAction = async (noteId: string, title: string) => {
   try {
     const { noteId: validId } = await validateNoteAccess(noteId);
-    const validTitle = validate(noteTitleSchema, title);
-    await prisma.note.update({
-      where: { id: validId },
-      data: { title: validTitle },
-    });
+    const validTitle = validate(noteTitleSchema, title) || "No title";
+    await prisma.note.update({ where: { id: validId }, data: { title: validTitle } });
     return { errorMessage: null };
   } catch (error) {
-    return handleError(error);
+    return safeError(error, "Failed to update title.");
   }
 };
 
@@ -107,77 +176,58 @@ export const importPdfNoteAction = async (formData: FormData) => {
     if (pdfFile.type && pdfFile.type !== "application/pdf") {
       throw new Error("Only PDF files are supported");
     }
+    if (pdfFile.size > MAX_PDF_BYTES) {
+      throw new Error("PDF file is too large (max 3 MB)");
+    }
 
-    const arrayBuffer = await pdfFile.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    const buffer = Buffer.from(await pdfFile.arrayBuffer());
+    if (buffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      throw new Error("Only PDF files are supported");
+    }
+
     const parsed = await pdfParse(buffer);
     const rawText = parsed.text?.trim();
-
-    if (!rawText) {
-      throw new Error("Could not extract text from PDF");
-    }
+    if (!rawText) throw new Error("Could not extract text from PDF");
 
     const paragraphs = rawText
       .split(/\n\s*\n/)
-      .map((paragraph) => paragraph.trim())
+      .map((p) => p.trim())
       .filter(Boolean);
 
-    const content =
-      paragraphs.length > 0
-        ? paragraphs.map((paragraph) => `<p>${sanitizeNoteHTML(paragraph)}</p>`).join("")
-        : "<p></p>";
+    const content = sanitizeNoteHTML(
+      paragraphs.map((p) => `<p>${p.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`).join(""),
+    );
 
     const derivedTitle =
-      (pdfFile.name || "Imported PDF")
-        .replace(/\.pdf$/i, "")
-        .trim() || "Imported PDF";
-
+      (pdfFile.name || "Imported PDF").replace(/\.pdf$/i, "").trim() || "Imported PDF";
     const noteId = uuidv4();
+
     await prisma.note.create({
-      data: {
-        id: noteId,
-        authorId: user.id,
-        title: derivedTitle,
-        text: content,
-      },
+      data: { id: noteId, authorId: user.id, title: derivedTitle, text: content },
     });
 
     return { errorMessage: null, noteId };
   } catch (error) {
-    return handleError(error);
+    return safeError(error, "Failed to import PDF.");
   }
 };
 
-export const exportNoteAsPdfAction = async (noteId: string, title: string, htmlContent: string) => {
+export const exportNoteAsPdfAction = async (
+  noteId: string,
+  title: string,
+  htmlContent: string,
+) => {
   try {
     await validateNoteAccess(noteId);
-
-    const safeTitle = (() => {
-      try {
-        return validate(noteTitleSchema, title ?? "") || "Smart Notes Export";
-      } catch {
-        return "Smart Notes Export";
-      }
-    })();
-
-    const safeContent = (() => {
-      try {
-        return validate(noteTextSchema, htmlContent ?? "");
-      } catch {
-        return "";
-      }
-    })();
-
+    const safeTitle = validate(noteTitleSchema, title ?? "") || "Smart Notes Export";
+    const safeContent = validate(noteTextSchema, htmlContent ?? "");
     const plainText = htmlToPlainText(safeContent);
-    if (!plainText) {
-      throw new Error("Note is empty");
-    }
+    if (!plainText) throw new Error("Note is empty");
 
-    const pdfDoc = await PdfLibDocument.create();
+    const pdfDoc = await PDFDocument.create();
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-
     const fontSize = 12;
-    const lineHeight = fontSize * 1.4;
+    const lineHeight = fontSize * 1.45;
     const margin = 50;
 
     const addPage = () => {
@@ -194,18 +244,11 @@ export const exportNoteAsPdfAction = async (noteId: string, title: string, htmlC
         ({ page, width, height } = addPage());
         y = height - margin;
       }
-      page.drawText(line, {
-        x: margin,
-        y,
-        size: fontSize,
-        font,
-        maxWidth: width - margin * 2,
-        lineHeight,
-      });
+      page.drawText(line, { x: margin, y, size: fontSize, font, lineHeight });
       y -= lineHeight;
     };
 
-    page.drawText(safeTitle, {
+    page.drawText(safeTitle.replace(/[^\x20-\x7E]/g, ""), {
       x: margin,
       y,
       size: 18,
@@ -213,138 +256,107 @@ export const exportNoteAsPdfAction = async (noteId: string, title: string, htmlC
     });
     y -= lineHeight * 2;
 
-    const paragraphs = plainText.split(/\n+/);
-    for (const paragraph of paragraphs) {
-      if (!paragraph.trim()) {
+    for (const paragraph of plainText.split(/\n+/)) {
+      const cleanPara = paragraph.replace(/[^\x20-\x7E]/g, "").trim();
+      if (!cleanPara) {
         y -= lineHeight;
         continue;
       }
-      const words = paragraph.split(/\s+/);
-      let currentLine = "";
-
-      for (const word of words) {
-        const testLine = currentLine ? `${currentLine} ${word}` : word;
-        const textWidth = font.widthOfTextAtSize(testLine, fontSize);
-        if (textWidth <= width - margin * 2) {
-          currentLine = testLine;
+      let current = "";
+      for (const word of cleanPara.split(/\s+/)) {
+        const candidate = current ? `${current} ${word}` : word;
+        if (font.widthOfTextAtSize(candidate, fontSize) <= width - margin * 2) {
+          current = candidate;
         } else {
-          drawLine(currentLine);
-          currentLine = word;
+          if (current) drawLine(current);
+          current = word;
         }
       }
-
-      if (currentLine) {
-        drawLine(currentLine);
-      }
-      y -= lineHeight;
+      if (current) drawLine(current);
+      y -= lineHeight * 0.6;
     }
 
     const pdfBytes = await pdfDoc.save();
-
-    const safeFileName =
-      (safeTitle || "note")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "note";
-
     return {
       errorMessage: null,
       pdfBase64: Buffer.from(pdfBytes).toString("base64"),
-      fileName: `${safeFileName}.pdf`,
+      fileName: `${toSafeFileName(safeTitle)}.pdf`,
     };
   } catch (error) {
-    return handleError(error);
+    return safeError(error, "Failed to export PDF.");
   }
 };
 
-// New action to check if note has been updated (for polling-based real-time)
-export const checkNoteUpdateAction = async (noteId: string, lastUpdatedAt: string) => {
+export const checkNoteUpdateAction = async (
+  noteId: string,
+  lastUpdatedAt: string,
+) => {
   try {
     const { noteId: validId } = await validateNoteAccess(noteId);
     const note = await prisma.note.findUnique({
       where: { id: validId },
-      select: {
-        text: true,
-        title: true,
-        tags: true,
-        updatedAt: true,
-      },
+      select: { text: true, title: true, tags: true, updatedAt: true },
     });
+    if (!note) return { errorMessage: "Note not found", hasUpdate: false };
 
-    if (!note) {
-      return { errorMessage: "Note not found", hasUpdate: false };
-    }
+    const hasUpdate = note.updatedAt.getTime() > new Date(lastUpdatedAt).getTime();
+    if (!hasUpdate) return { errorMessage: null, hasUpdate: false };
 
-    // Check if note was updated after the last known update time
-    const noteUpdatedAt = new Date(note.updatedAt).getTime();
-    const lastKnownUpdate = new Date(lastUpdatedAt).getTime();
-    const hasUpdate = noteUpdatedAt > lastKnownUpdate;
-
-    if (hasUpdate) {
-      return {
-        errorMessage: null,
-        hasUpdate: true,
-        text: note.text,
-        title: note.title || "No title",
-        tags: note.tags || [],
-        updatedAt: note.updatedAt.toISOString(),
-      };
-    }
-
-    return { errorMessage: null, hasUpdate: false };
+    return {
+      errorMessage: null,
+      hasUpdate: true,
+      text: note.text,
+      title: note.title || "No title",
+      tags: note.tags,
+      updatedAt: note.updatedAt.toISOString(),
+    };
   } catch (error) {
-    return { ...handleError(error), hasUpdate: false };
+    return { ...safeError(error), hasUpdate: false };
   }
 };
 
-export const askAIAboutNotesAction = async (
-  newQuestions: string[],
-  responses: string[],
-) => {
+export const askAIAboutNotesAction = async (question: string) => {
   try {
     const user = await requireAuth();
-    if (newQuestions.length > 10) throw new Error("Too many questions");
-
-    newQuestions.forEach(q => validate(questionSchema, q));
+    const validQuestion = validate(questionSchema, question);
 
     const notes = await prisma.note.findMany({
-      where: { authorId: user.id },
-      orderBy: { createdAt: "desc" },
-      select: { text: true, createdAt: true, updatedAt: true },
-      take: 100,
+      where: { authorId: user.id, archived: false },
+      orderBy: { updatedAt: "desc" },
+      select: { title: true, text: true, updatedAt: true },
+      take: 50,
     });
 
-    if (notes.length === 0) return "You don't have any notes yet.";
+    if (notes.length === 0) return "You don't have any active notes yet.";
 
-    const formattedNotes = notes
-      .map((note, index) => {
-        const date = new Date(note.createdAt).toLocaleDateString();
-        const plainText = note.text.replace(/<[^>]*>/g, "").trim();
-        return `Note ${index + 1} (Created: ${date}):\n${plainText}`;
-      })
-      .join("\n\n");
-
-    const messages: ChatCompletionMessageParam[] = [
-      {
-        role: "system",
-        content:
-          "You are a helpful assistant that answers questions about the user's notes. The user will provide their notes and ask questions. Answer based on the notes provided. If the answer is not in the notes, say so.",
-      },
-      ...responses.map((r) => ({ role: "assistant" as const, content: r })),
-      {
-        role: "user",
-        content: `Here are my notes:\n\n${formattedNotes}\n\nQuestions: ${newQuestions.join(", ")}`,
-      },
-    ];
+    let context = "";
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+      const plainText = htmlToPlainText(note.text);
+      const entry = `Note ${i + 1}: ${note.title || "Untitled"} (Updated: ${note.updatedAt.toISOString().slice(0, 10)})\n${plainText}\n\n`;
+      if (context.length + entry.length > MAX_AI_CONTEXT_CHARS) break;
+      context += entry;
+    }
 
     const completion = await openai.chat.completions.create({
       model: "gpt-4o-mini",
-      messages,
-      temperature: 0.7,
+      temperature: 0.5,
+      max_tokens: 700,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are Smart Notes AI. Answer strictly in clean plain text using the user's notes below. Do not output HTML. If the answer is not in the notes, clearly say so.",
+        },
+        {
+          role: "user",
+          content: `Notes:\n\n${context}\nQuestion: ${validQuestion}`,
+        },
+      ],
     });
 
-    return completion.choices[0]?.message?.content || "I couldn't generate a response.";
+    return completion.choices[0]?.message?.content?.trim() || "I couldn't generate a response.";
   } catch (error) {
-    return handleError(error).errorMessage || "Failed to get AI response.";
+    return safeError(error, "Failed to get AI response.").errorMessage;
   }
 };

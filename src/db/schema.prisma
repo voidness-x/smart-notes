@@ -8,45 +8,64 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-model Note {
-  id              String   @id @default(uuid())
-  text            String
-  authorId        String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt @default(now())
-  pinned          Boolean  @default(false)
-  tags            String[] @default([])
-  title           String?  @default("")
-  isCollaborative Boolean  @default(false)
-  author          User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  collaborators   User[]   @relation("NoteCollaborators")
-  invites         CollaborationInvite[]
-  notebooks       NoteNotebook[]
-}
-
 model User {
   id                String                @id @default(uuid())
   email             String                @unique
   name              String?
-  createdAt         DateTime              @default(now())
-  updatedAt         DateTime              @updatedAt @default(now())
   avatarUrl         String?
-  role              String                @default("user") // user, admin, supervisor
+  role              String                @default("user") // user | admin | supervisor
+  blocked           Boolean               @default(false)
   lastActiveAt      DateTime?             @default(now())
-  blocked           Boolean               @default(false) // Whether user is blocked from accessing the website
-  posts             Note[]
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @default(now()) @updatedAt
+  notes             Note[]
+  notebooks         Notebook[]
   collaboratedNotes Note[]                @relation("NoteCollaborators")
-  sentInvites       CollaborationInvite[]  @relation("InviteSender")
-  receivedInvites   CollaborationInvite[]  @relation("InviteReceiver")
+  sentInvites       CollaborationInvite[] @relation("InviteSender")
+  receivedInvites   CollaborationInvite[] @relation("InviteReceiver")
   reviews           Review[]              @relation("UserReviews")
   reviewReplies     ReviewReply[]         @relation("UserReviewReplies")
   supportTickets    SupportTicket[]       @relation("UserSupportTickets")
   handledTickets    SupportTicket[]       @relation("HandledByUser")
-  notebooks         Notebook[]
-  sharedNotebooks   NotebookCollaborator[]
-  
+
   @@index([role])
   @@index([blocked])
+}
+
+model Notebook {
+  id        String   @id @default(uuid())
+  name      String
+  color     String   @default("#6366f1")
+  authorId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  notes     Note[]
+
+  @@unique([authorId, name])
+  @@index([authorId])
+}
+
+model Note {
+  id              String                @id @default(uuid())
+  title           String?               @default("")
+  text            String
+  tags            String[]              @default([])
+  pinned          Boolean               @default(false)
+  archived        Boolean               @default(false)
+  isCollaborative Boolean               @default(false)
+  authorId        String
+  notebookId      String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @default(now()) @updatedAt
+  author          User                  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  notebook        Notebook?             @relation(fields: [notebookId], references: [id], onDelete: SetNull)
+  collaborators   User[]                @relation("NoteCollaborators")
+  invites         CollaborationInvite[]
+
+  @@index([authorId, updatedAt])
+  @@index([authorId, archived])
+  @@index([notebookId])
 }
 
 model CollaborationInvite {
@@ -55,75 +74,28 @@ model CollaborationInvite {
   senderId    String
   receiverId  String?
   inviteToken String   @unique
-  status      String   @default("pending") // pending, accepted, rejected, expired
+  status      String   @default("pending") // pending | accepted | rejected | expired
   createdAt   DateTime @default(now())
   expiresAt   DateTime
   note        Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
   sender      User     @relation("InviteSender", fields: [senderId], references: [id], onDelete: Cascade)
   receiver    User?    @relation("InviteReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
-  
+
   @@index([receiverId])
   @@index([inviteToken])
   @@index([status])
 }
 
-model Notebook {
-  id          String       @id @default(uuid())
-  name        String
-  slug        String
-  description String?
-  color       String?
-  authorId    String
-  parentId    String?
-  orderIndex  Int          @default(0)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt @default(now())
-  author      User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  parent      Notebook?    @relation("NotebookHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
-  children    Notebook[]   @relation("NotebookHierarchy")
-  notes       NoteNotebook[]
-  collaborators NotebookCollaborator[]
-
-  @@unique([authorId, slug])
-  @@index([authorId])
-  @@index([parentId, orderIndex])
-}
-
-model NoteNotebook {
-  noteId     String
-  notebookId String
-  position   Int      @default(0)
-  assignedAt DateTime @default(now())
-  note       Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
-  notebook   Notebook @relation(fields: [notebookId], references: [id], onDelete: Cascade)
-
-  @@id([noteId, notebookId])
-  @@index([notebookId, position])
-}
-
-model NotebookCollaborator {
-  id         String   @id @default(uuid())
-  notebookId String
-  userId     String
-  role       String   @default("editor") // editor, viewer
-  createdAt  DateTime @default(now())
-  notebook   Notebook @relation(fields: [notebookId], references: [id], onDelete: Cascade)
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([notebookId, userId])
-  @@index([userId])
-}
-
 model Review {
-  id        String       @id @default(uuid())
+  id        String        @id @default(uuid())
   userId    String
-  rating    Int          // 1-5 stars
+  rating    Int
   comment   String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt @default(now())
-  user      User         @relation("UserReviews", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @default(now()) @updatedAt
+  user      User          @relation("UserReviews", fields: [userId], references: [id], onDelete: Cascade)
   replies   ReviewReply[]
-  
+
   @@index([userId])
   @@index([createdAt])
 }
@@ -134,31 +106,31 @@ model ReviewReply {
   userId    String
   comment   String
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
   review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
   user      User     @relation("UserReviewReplies", fields: [userId], references: [id], onDelete: Cascade)
-  
+
   @@index([reviewId])
   @@index([userId])
 }
 
 model SupportTicket {
-  id              String   @id @default(uuid())
-  userId          String
-  email           String
-  title           String
-  description     String
-  photoUrl        String?
-  status          String   @default("sent") // sent, being_processed, complete
-  handledById     String?
-  handledAt       DateTime?
-  solution        String?  // Solution/reply from admin/supervisor
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt @default(now())
-  satisfied       Boolean? // null = not asked yet, true = yes, false = no
-  user            User     @relation("UserSupportTickets", fields: [userId], references: [id], onDelete: Cascade)
-  handledBy       User?    @relation("HandledByUser", fields: [handledById], references: [id], onDelete: SetNull)
-  
+  id          String    @id @default(uuid())
+  userId      String
+  email       String
+  title       String
+  description String
+  photoUrl    String?
+  status      String    @default("sent") // sent | being_processed | complete
+  handledById String?
+  handledAt   DateTime?
+  solution    String?
+  satisfied   Boolean?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+  user        User      @relation("UserSupportTickets", fields: [userId], references: [id], onDelete: Cascade)
+  handledBy   User?     @relation("HandledByUser", fields: [handledById], references: [id], onDelete: SetNull)
+
   @@index([userId])
   @@index([status])
   @@index([handledById])

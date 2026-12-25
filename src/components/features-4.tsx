@@ -1,59 +1,72 @@
-import { MonitorSmartphone, Shield, Users, Sparkles, Cloud, Zap } from 'lucide-react'
+import { BookOpen, Shield, Users, Sparkles, FileDown, Zap } from "lucide-react";
+
+const features = [
+  {
+    icon: BookOpen,
+    title: "Notebooks & Organization",
+    description:
+      "Group notes into color-coded notebooks, pin favorites, archive completed drafts, and filter by tags or instant search.",
+  },
+  {
+    icon: Shield,
+    title: "Security First",
+    description:
+      "Strict input validation, server-side HTML sanitization, Supabase Auth, and automated CI/CD security scanning on every release.",
+  },
+  {
+    icon: Users,
+    title: "Real-Time Collaboration",
+    description:
+      "Invite teammates via secure link or user ID and co-edit notes live with automatic sync and graceful polling fallback.",
+  },
+  {
+    icon: Sparkles,
+    title: "AI Assistant",
+    description:
+      "Ask questions across all of your active notes to summarize ideas, extract action items, and find answers in seconds.",
+  },
+  {
+    icon: FileDown,
+    title: "PDF & Markdown",
+    description:
+      "Import existing PDFs straight into editable notes and export clean PDF or Markdown files with a single click.",
+  },
+  {
+    icon: Zap,
+    title: "Fast & Responsive",
+    description:
+      "Built on Next.js 16 and React 19 with debounced autosave, dark mode, and a distraction-free workspace on every screen.",
+  },
+];
 
 export default function Features() {
-    return (
-        <section id="features" className="bg-white py-12 md:py-20 dark:bg-background">
-            <div className="mx-auto max-w-5xl space-y-8 px-6 md:space-y-16">
-                <div className="relative z-10 mx-auto max-w-xl space-y-6 text-center md:space-y-12">
-                    <h2 className="text-balance text-4xl font-medium lg:text-5xl">The first step towards efficiency in writing notes</h2>
-                    <p>Smart Notes is designed to help you capture, organize, and enhance your ideas seamlessly. Access your notes from any device, collaborate with your team, and leverage AI to unlock the full potential of your thoughts.</p>
-                </div>
+  return (
+    <section id="features" className="bg-background py-16 md:py-24">
+      <div className="mx-auto max-w-5xl space-y-12 px-6">
+        <div className="mx-auto max-w-xl space-y-4 text-center">
+          <h2 className="text-balance text-4xl font-medium lg:text-5xl">
+            Everything you need to think clearly
+          </h2>
+          <p className="text-muted-foreground">
+            Smart Notes combines a calm rich-text editor with notebooks, real-time
+            collaboration, export tools, and AI insights.
+          </p>
+        </div>
 
-                <div className="relative mx-auto grid max-w-4xl divide-x divide-y border *:p-12 sm:grid-cols-2 lg:grid-cols-3">
-                    <div className="space-y-3">
-                        <div className="flex items-center gap-2">
-                            <MonitorSmartphone className="size-4" />
-                            <h3 className="text-sm font-medium">Accessibility</h3>
-                        </div>
-                        <p className="text-sm">Access your notes from any device, any operating system, anywhere. Works seamlessly on desktop, tablet, and mobile devices.</p>
-                    </div>
-                    <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                            <Shield className="size-4" />
-                            <h3 className="text-sm font-medium">Security</h3>
-                        </div>
-                        <p className="text-sm">Your notes are protected with enterprise-grade security. Data encryption and secure authentication keep your information safe.</p>
-                    </div>
-                    <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                            <Users className="size-4" />
-                            <h3 className="text-sm font-medium">Collaboration</h3>
-                        </div>
-                        <p className="text-sm">Work together in real-time. Share notes with your team, collaborate on projects, and stay synchronized with instant updates.</p>
-                    </div>
-                    <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                            <Sparkles className="size-4" />
-                            <h3 className="text-sm font-medium">AI Integration</h3>
-                        </div>
-                        <p className="text-sm">Enhance your notes with AI-powered insights. Get suggestions, summarize content, and unlock the full potential of your ideas.</p>
-                    </div>
-                    <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                            <Cloud className="size-4" />
-                            <h3 className="text-sm font-medium">Cloud Sync</h3>
-                        </div>
-                        <p className="text-sm">Your notes are automatically synced to the cloud. Never lose your work and access it from anywhere, anytime.</p>
-                    </div>
-                    <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                            <Zap className="size-4" />
-                            <h3 className="text-sm font-medium">Lightning Fast</h3>
-                        </div>
-                        <p className="text-sm">Experience blazing-fast performance with instant saves, quick search, and responsive editing that keeps up with your thoughts.</p>
-                    </div>
-                </div>
+        <div className="grid divide-x divide-y border sm:grid-cols-2 lg:grid-cols-3">
+          {features.map(({ icon: Icon, title, description }) => (
+            <div key={title} className="space-y-3 p-8 md:p-10">
+              <div className="flex items-center gap-2">
+                <Icon className="text-primary size-4" />
+                <h3 className="text-sm font-semibold">{title}</h3>
+              </div>
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                {description}
+              </p>
             </div>
-        </section>
-    )
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 }

@@ -1,6 +1,10 @@
 "use client";
 
-import { User } from "@supabase/supabase-js";
+import { Fragment, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowUpIcon, Sparkles } from "lucide-react";
+import type { User } from "@supabase/supabase-js";
+import { askAIAboutNotesAction } from "@/actions/notes";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,146 +14,145 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Fragment, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowUpIcon } from "lucide-react";
-import { askAIAboutNotesAction } from "@/actions/notes";
 import "@/styles/ai-response.css";
 
-type Props = {
-  user: User | null;
-};
+const QUICK_PROMPTS = [
+  "Summarize my recent notes",
+  "Extract all action items",
+  "What are my key takeaways?",
+];
 
-function AskAIButton({ user }: Props) {
+type Message = { question: string; answer?: string };
+
+export default function AskAIButton({ user }: { user: User | null }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
-  const [questionText, setQuestionText] = useState("");
-  const [questions, setQuestions] = useState<string[]>([]);
-  const [responses, setResponses] = useState<string[]>([]);
-
-  const handleOnOpenChange = (isOpen: boolean) => {
-    if (!user) {
-      router.push("/login");
-    } else {
-      if (isOpen) {
-        setQuestionText("");
-        setQuestions([]);
-        setResponses([]);
-      }
-      setOpen(isOpen);
-    }
-  };
-
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const handleInput = () => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    textarea.style.height = "auto";
-    textarea.style.height = `${textarea.scrollHeight}px`;
-  };
-
   const scrollToBottom = () => {
-    contentRef.current?.scrollTo({
-      top: contentRef.current.scrollHeight,
-      behavior: "smooth",
-    });
+    setTimeout(() => {
+      contentRef.current?.scrollTo({
+        top: contentRef.current.scrollHeight,
+        behavior: "smooth",
+      });
+    }, 80);
   };
 
-  const handleSubmit = () => {
-    const trimmed = questionText.trim();
-    if (!trimmed || isPending) return;
+  const ask = (raw: string) => {
+    const question = raw.trim();
+    if (!question || isPending) return;
 
-    const newQuestions = [...questions, trimmed];
-    setQuestions(newQuestions);
-    setQuestionText("");
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-    }
-    setTimeout(scrollToBottom, 100);
+    const index = messages.length;
+    setMessages((prev) => [...prev, { question }]);
+    setInput("");
+    scrollToBottom();
 
     startTransition(async () => {
-      const response = await askAIAboutNotesAction(newQuestions, responses);
-      setResponses((prev) => [...prev, response]);
-      setTimeout(scrollToBottom, 100);
+      const answer = await askAIAboutNotesAction(question);
+      setMessages((prev) =>
+        prev.map((m, i) => (i === index ? { ...m, answer } : m)),
+      );
+      scrollToBottom();
     });
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSubmit();
+  const handleOpenChange = (next: boolean) => {
+    if (!user) {
+      router.push("/login");
+      return;
     }
+    if (next) {
+      setInput("");
+      setMessages([]);
+    }
+    setOpen(next);
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOnOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="secondary">Ask AI</Button>
+        <Button variant="secondary" className="gap-1.5">
+          <Sparkles className="size-4" />
+          Ask AI
+        </Button>
       </DialogTrigger>
       <DialogContent
-        className="custom-scrollbar flex h-[85vh] max-w-4xl flex-col overflow-y-auto"
+        className="custom-scrollbar flex h-[80vh] max-w-3xl flex-col overflow-y-auto"
         ref={contentRef}
       >
         <DialogHeader>
           <DialogTitle>Ask AI About Your Notes</DialogTitle>
           <DialogDescription>
-            Our AI can answer questions about all of your notes.
+            Query your active notes to summarize, find details, or extract tasks.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="mt-4 flex flex-col gap-6">
-          {questions.map((question, index) => (
-            <Fragment key={index}>
-              <p className="bg-muted text-muted-foreground ml-auto max-w-[75%] whitespace-pre-wrap rounded-md px-3 py-2 text-sm">
-                {question}
+        {messages.length === 0 && (
+          <div className="my-6 flex flex-wrap gap-2">
+            {QUICK_PROMPTS.map((prompt) => (
+              <Button
+                key={prompt}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => ask(prompt)}
+                disabled={isPending}
+              >
+                {prompt}
+              </Button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-1 flex-col gap-5 py-2">
+          {messages.map((msg, i) => (
+            <Fragment key={i}>
+              <p className="bg-muted text-foreground ml-auto max-w-[75%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm">
+                {msg.question}
               </p>
-              {responses[index] && (
-                <div className="bot-response text-foreground bg-muted/40 max-w-[85%] whitespace-pre-wrap rounded-md px-3 py-2 text-sm leading-relaxed">
-                  {responses[index]}
+              {msg.answer && (
+                <div className="bot-response bg-muted/40 text-foreground max-w-[85%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm leading-relaxed">
+                  {msg.answer}
                 </div>
               )}
             </Fragment>
           ))}
           {isPending && (
-            <p className="animate-pulse text-sm text-muted-foreground">
-              Thinking...
-            </p>
+            <p className="text-muted-foreground animate-pulse text-sm">Thinking...</p>
           )}
         </div>
 
-        <div
-          className="mt-auto flex cursor-text flex-col rounded-lg border p-4"
-          onClick={() => textareaRef.current?.focus()}
-        >
+        <div className="mt-auto flex items-end gap-2 rounded-lg border p-3">
           <Textarea
-            ref={textareaRef}
-            placeholder="Ask me anything about your notes..."
-            className="placeholder:text-muted-foreground resize-none rounded-none border-none bg-transparent p-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-            style={{ minHeight: "0", lineHeight: "normal" }}
-            rows={1}
-            onInput={handleInput}
-            onKeyDown={handleKeyDown}
-            value={questionText}
-            onChange={(e) => setQuestionText(e.target.value)}
+            placeholder="Ask anything about your notes..."
+            className="min-h-0 resize-none border-none bg-transparent p-0 shadow-none focus-visible:ring-0"
+            rows={2}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                ask(input);
+              }
+            }}
             disabled={isPending}
           />
           <Button
             type="button"
-            onClick={handleSubmit}
-            disabled={isPending || !questionText.trim()}
-            className="ml-auto mt-2 size-8 rounded-full"
+            size="icon"
+            onClick={() => ask(input)}
+            disabled={isPending || !input.trim()}
+            className="size-8 shrink-0 rounded-full"
             aria-label="Send question"
           >
-            <ArrowUpIcon className="text-background size-4" />
+            <ArrowUpIcon className="size-4" />
           </Button>
         </div>
       </DialogContent>
     </Dialog>
   );
 }
-
-export default AskAIButton;

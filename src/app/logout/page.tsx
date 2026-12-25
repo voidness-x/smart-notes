@@ -1,58 +1,40 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { logOutAction } from "@/actions/users";
+import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import Link from "next/link";
+import { logOutAction } from "@/actions/users";
+import { toast } from "sonner";
 
 export default function LogoutPage() {
-  const [isLoggingOut, setIsLoggingOut] = useState(true);
+  const router = useRouter();
+  const [error, setError] = useState(false);
 
   useEffect(() => {
-    // Perform logout when page loads
-    const handleLogout = async () => {
-      try {
-        await logOutAction();
-      } catch (error) {
-        console.error("Error during logout:", error);
-      } finally {
-        setIsLoggingOut(false);
+    let active = true;
+    logOutAction().then((result) => {
+      if (!active) return;
+      if (result.errorMessage) {
+        setError(true);
+        toast.error("Logout failed", { description: result.errorMessage });
+        router.push("/");
+      } else {
+        toast.success("Logged out");
+        router.push("/");
+        router.refresh();
       }
+    });
+    return () => {
+      active = false;
     };
-
-    handleLogout();
-  }, []);
+  }, [router]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
-      <div className="w-full max-w-md space-y-8 text-center">
-        {isLoggingOut ? (
-          <>
-            <Loader2 className="mx-auto h-12 w-12 animate-spin text-primary" />
-            <h1 className="text-2xl font-semibold">Logging out...</h1>
-          </>
-        ) : (
-          <>
-            <div className="space-y-4">
-              <h1 className="text-3xl font-bold">You have logged out</h1>
-              <p className="text-lg text-muted-foreground">
-                Thank you for using Smart Notes. You have been successfully logged out.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-4 sm:flex-row sm:justify-center">
-              <Button asChild size="lg" className="w-full sm:w-auto">
-                <Link href="/">Return to Landing Page</Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="w-full sm:w-auto">
-                <Link href="/login">Login Again</Link>
-              </Button>
-            </div>
-          </>
-        )}
-      </div>
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3">
+      <Loader2 className="text-primary size-8 animate-spin" />
+      <p className="text-muted-foreground text-sm">
+        {error ? "Redirecting..." : "Logging you out..."}
+      </p>
     </div>
   );
 }
-
