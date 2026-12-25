@@ -1,78 +1,42 @@
 import { getUser } from "@/auth/server";
 import { getMySupportTicketsAction } from "@/actions/support";
+import { ensureUserRecord } from "@/lib/helpers";
 import { prisma } from "@/db/prisma";
 import { redirect } from "next/navigation";
 import SupportPageClient from "@/components/ui/SupportPageClient";
+import type { Metadata } from "next";
 
-async function SupportPage() {
+export const metadata: Metadata = {
+  title: "Support",
+};
+
+export const dynamic = "force-dynamic";
+
+export default async function SupportPage() {
   const user = await getUser();
 
-  // Parallelize all queries for better performance
-  const [userData, profile, ticketsResult] = await Promise.all([
-    // Check if user is blocked
-    user ? prisma.user.findUnique({
-      where: { id: user.id },
-      select: { blocked: true },
-    }) : Promise.resolve(null),
-    
-    // Get user profile
-    user ? prisma.user.findUnique({
-      where: { id: user.id },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-      },
-    }) : Promise.resolve(null),
-    
-    // Get user's tickets
-    user ? getMySupportTicketsAction() : Promise.resolve({ errorMessage: null, tickets: [] }),
+  const [profile, ticketsResult] = await Promise.all([
+    user
+      ? prisma.user.findUnique({
+          where: { id: user.id },
+          select: { id: true, email: true, name: true, blocked: true },
+        })
+      : Promise.resolve(null),
+    user
+      ? getMySupportTicketsAction()
+      : Promise.resolve({ errorMessage: null, tickets: [] }),
   ]);
 
-  // Check if user is blocked - redirect to blocked page
-  if (userData?.blocked) {
-    redirect("/blocked");
-  }
+  if (profile?.blocked) redirect("/blocked");
 
   let userProfile: { id: string; email: string; name: string | null } | null = profile;
-
-  // If user doesn't exist in database but is authenticated, create them
   if (user && !userProfile && user.email) {
     try {
-      userProfile = await prisma.user.create({
-        data: {
-          id: user.id,
-          email: user.email,
-        },
-        select: {
-          id: true,
-          email: true,
-          name: true,
-        },
-      });
-    } catch (error: any) {
-      if (error?.code === 'P2002') {
-        userProfile = await prisma.user.findUnique({
-          where: { id: user.id },
-          select: {
-            id: true,
-            email: true,
-            name: true,
-          },
-        });
-      }
+      userProfile = await ensureUserRecord(user.id, user.email);
+    } catch {
+      userProfile = null;
     }
   }
 
-  const tickets = ticketsResult.tickets || [];
-
-  return (
-    <SupportPageClient
-      user={userProfile}
-      tickets={tickets as any}
-    />
-  );
+  return <SupportPageClient user={userProfile} tickets={ticketsResult.tickets} />;
 }
-
-export default SupportPage;
-

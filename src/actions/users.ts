@@ -1,83 +1,59 @@
 "use server";
 
 import { createClient, getUser } from "@/auth/server";
-import { handleError } from "@/lib/utils";
 import { prisma } from "@/db/prisma";
+import { getSiteUrl, getSupabaseConfig } from "@/lib/env";
 import {
-  validateInput,
+  ensureUserRecord,
+  requireAuth,
+  requireRole,
+  safeError,
+} from "@/lib/helpers";
+import { isValidImageUrl, isValidUUID } from "@/lib/security";
+import {
   emailSchema,
   passwordSchema,
   userNameSchema,
+  validateInput,
 } from "@/lib/validation";
-import { requireAuth, requireRole } from "@/lib/helpers";
-import { isValidImageUrl, isValidUUID } from "@/lib/security";
-
-const getAppBaseUrl = () => {
-  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
-  if (process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL.replace(/\/+$/, "");
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
-  return "http://localhost:3000";
-};
-
-const getSupabaseServerEnv = () => ({
-  url: process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "",
-  anonKey:
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    "",
-});
-
-async function ensureUserRecord(userId: string, email: string) {
-  await prisma.user.upsert({
-    where: { id: userId },
-    update: {},
-    create: { id: userId, email },
-  });
-}
 
 export const syncAuthenticatedUserAction = async () => {
   try {
     const user = await getUser();
-    if (!user || !user.email) {
-      return { errorMessage: "You must be logged in" };
-    }
+    if (!user?.email) return { errorMessage: "You must be logged in" };
     await ensureUserRecord(user.id, user.email);
     return { errorMessage: null };
   } catch (error) {
-    return handleError(error);
+    return safeError(error);
   }
 };
 
 export const loginAction = async (email: string, password: string) => {
   try {
-    const emailValidation = validateInput(emailSchema, email);
-    if (!emailValidation.success) {
-      return { errorMessage: emailValidation.error, success: false };
-    }
+    const emailRes = validateInput(emailSchema, email);
+    if (!emailRes.success) return { errorMessage: emailRes.error, success: false };
 
-    const passwordValidation = validateInput(passwordSchema, password);
-    if (!passwordValidation.success) {
+    const passwordRes = validateInput(passwordSchema, password);
+    if (!passwordRes.success) {
       return { errorMessage: "Invalid email or password", success: false };
     }
 
-    const { url, anonKey } = getSupabaseServerEnv();
+    const { url, anonKey } = getSupabaseConfig();
     if (!url || !anonKey) {
       return {
-        errorMessage:
-          "Authentication service is not properly configured. Please contact support.",
+        errorMessage: "Authentication service is not properly configured.",
         success: false,
       };
     }
 
     const { auth } = await createClient();
     const { data, error } = await auth.signInWithPassword({
-      email: emailValidation.data,
-      password: passwordValidation.data,
+      email: emailRes.data,
+      password: passwordRes.data,
     });
 
     if (error) {
-      const needsConfirm =
-        error.message?.toLowerCase().includes("confirm") ?? false;
+      const needsConfirm = error.message?.toLowerCase().includes("confirm") ?? false;
       return {
         errorMessage: needsConfirm
           ? "Please check your email and click the confirmation link before logging in."
@@ -86,11 +62,11 @@ export const loginAction = async (email: string, password: string) => {
       };
     }
 
-    if (data.user?.id && data.user?.email) {
+    if (data.user?.id && data.user.email) {
       try {
         await ensureUserRecord(data.user.id, data.user.email);
       } catch {
-        // Non-blocking sync failure during login
+        // Non-blocking sync
       }
     }
 
@@ -110,42 +86,35 @@ export const logOutAction = async () => {
     if (error) throw error;
     return { errorMessage: null };
   } catch (error) {
-    return handleError(error);
+    return safeError(error, "Failed to log out.");
   }
 };
 
 export const signUpAction = async (email: string, password: string) => {
   try {
-    const emailValidation = validateInput(emailSchema, email);
-    if (!emailValidation.success) {
-      return { errorMessage: emailValidation.error, success: false };
-    }
+    const emailRes = validateInput(emailSchema, email);
+    if (!emailRes.success) return { errorMessage: emailRes.error, success: false };
 
-    const passwordValidation = validateInput(passwordSchema, password);
-    if (!passwordValidation.success) {
-      return { errorMessage: passwordValidation.error, success: false };
+    const passwordRes = validateInput(passwordSchema, password);
+    if (!passwordRes.success) {
+      return { errorMessage: passwordRes.error, success: false };
     }
 
     const { auth } = await createClient();
-    const baseUrl = getAppBaseUrl();
-
     const { data, error } = await auth.signUp({
-      email: emailValidation.data,
-      password: passwordValidation.data,
-      options: {
-        emailRedirectTo: `${baseUrl}/auth/confirm`,
-      },
+      email: emailRes.data,
+      password: passwordRes.data,
+      options: { emailRedirectTo: `${getSiteUrl()}/auth/callback?next=/notes` },
     });
 
     if (error || !data.user?.id) {
       return {
-        errorMessage:
-          "Failed to sign up. Please check your email and password, then try again.",
+        errorMessage: "Failed to sign up. Please check your details and try again.",
         success: false,
       };
     }
 
-    await ensureUserRecord(data.user.id, emailValidation.data);
+    await ensureUserRecord(data.user.id, emailRes.data);
 
     return {
       errorMessage: null,
@@ -154,10 +123,71 @@ export const signUpAction = async (email: string, password: string) => {
       emailSent: data.user.confirmation_sent_at !== null,
     };
   } catch {
-    return {
-      errorMessage: "Failed to sign up. Please try again.",
-      success: false,
-    };
+    return { errorMessage: "Failed to sign up. Please try again.", success: false };
+  }
+};
+
+export const resendConfirmationEmailAction = async (email: string) => {
+  try {
+    const emailRes = validateInput(emailSchema, email);
+    if (!emailRes.success) return { errorMessage: emailRes.error };
+
+    const { url, anonKey } = getSupabaseConfig();
+    if (!url || !anonKey) {
+      return { errorMessage: "Email service is not properly configured." };
+    }
+
+    const { auth } = await createClient();
+    const { error } = await auth.resend({
+      type: "signup",
+      email: emailRes.data,
+      options: { emailRedirectTo: `${getSiteUrl()}/auth/callback?next=/notes` },
+    });
+
+    if (error) {
+      const msg = error.message?.toLowerCase() ?? "";
+      if (msg.includes("rate limit") || msg.includes("too many")) {
+        return { errorMessage: "Too many requests. Please wait a few minutes." };
+      }
+      if (msg.includes("already confirmed") || msg.includes("already verified")) {
+        return { errorMessage: "This email is already confirmed. You can log in now." };
+      }
+    }
+
+    return { errorMessage: null };
+  } catch {
+    return { errorMessage: "Failed to resend confirmation email." };
+  }
+};
+
+export const resetPasswordAction = async (email: string) => {
+  try {
+    const emailRes = validateInput(emailSchema, email);
+    if (!emailRes.success) return { errorMessage: emailRes.error };
+
+    const { auth } = await createClient();
+    await auth.resetPasswordForEmail(emailRes.data, {
+      redirectTo: `${getSiteUrl()}/reset-password`,
+    });
+
+    return { errorMessage: null };
+  } catch {
+    return { errorMessage: "Failed to send password reset email." };
+  }
+};
+
+export const updatePasswordAction = async (newPassword: string) => {
+  try {
+    await requireAuth();
+    const passwordRes = validateInput(passwordSchema, newPassword);
+    if (!passwordRes.success) return { errorMessage: passwordRes.error };
+
+    const { auth } = await createClient();
+    const { error } = await auth.updateUser({ password: passwordRes.data });
+    if (error) return { errorMessage: "Failed to update password." };
+    return { errorMessage: null };
+  } catch (error) {
+    return safeError(error, "Failed to update password.");
   }
 };
 
@@ -165,21 +195,15 @@ export const updateAvatarAction = async (avatarUrl: string) => {
   try {
     const user = await requireAuth();
     if (!isValidImageUrl(avatarUrl, 1_000_000)) {
-      throw new Error("Invalid avatar image. Only PNG, JPEG, WebP, GIF, or HTTPS URLs are allowed.");
+      return {
+        errorMessage: "Only PNG, JPEG, WebP, GIF, or HTTPS avatar images are allowed.",
+      };
     }
-
-    if (user.email) {
-      await ensureUserRecord(user.id, user.email);
-    }
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { avatarUrl },
-    });
-
+    if (user.email) await ensureUserRecord(user.id, user.email);
+    await prisma.user.update({ where: { id: user.id }, data: { avatarUrl } });
     return { errorMessage: null };
   } catch (error) {
-    return handleError(error);
+    return safeError(error, "Failed to update avatar.");
   }
 };
 
@@ -187,192 +211,17 @@ export const updateUserNameAction = async (name: string) => {
   try {
     const user = await requireAuth();
     const trimmed = name.trim();
-    const nameValidation = validateInput(userNameSchema, trimmed);
-    if (!nameValidation.success && trimmed !== "") {
-      throw new Error(nameValidation.error);
-    }
+    const nameRes = validateInput(userNameSchema, trimmed);
+    if (!nameRes.success && trimmed !== "") return { errorMessage: nameRes.error };
 
-    if (user.email) {
-      await ensureUserRecord(user.id, user.email);
-    }
-
+    if (user.email) await ensureUserRecord(user.id, user.email);
     await prisma.user.update({
       where: { id: user.id },
-      data: { name: trimmed ? (nameValidation.success ? nameValidation.data : null) : null },
+      data: { name: trimmed && nameRes.success ? nameRes.data : null },
     });
-
     return { errorMessage: null };
   } catch (error) {
-    return handleError(error);
-  }
-};
-
-export const resendConfirmationEmailAction = async (email: string) => {
-  try {
-    const emailValidation = validateInput(emailSchema, email);
-    if (!emailValidation.success) {
-      return { errorMessage: emailValidation.error };
-    }
-
-    const { url, anonKey } = getSupabaseServerEnv();
-    if (!url || !anonKey) {
-      return {
-        errorMessage:
-          "Email service is not properly configured. Please contact support.",
-      };
-    }
-
-    const { auth } = await createClient();
-    const { error } = await auth.resend({
-      type: "signup",
-      email: emailValidation.data,
-      options: {
-        emailRedirectTo: `${getAppBaseUrl()}/auth/confirm`,
-      },
-    });
-
-    if (error) {
-      const msg = error.message?.toLowerCase() || "";
-      if (msg.includes("rate limit") || msg.includes("too many")) {
-        return {
-          errorMessage:
-            "Too many requests. Please wait a few minutes before requesting another email.",
-        };
-      }
-      if (msg.includes("already confirmed") || msg.includes("already verified")) {
-        return {
-          errorMessage: "This email is already confirmed. You can log in now.",
-        };
-      }
-      return {
-        errorMessage:
-          "If an unconfirmed account exists with this email, a confirmation link has been sent.",
-      };
-    }
-
-    return { errorMessage: null };
-  } catch {
-    return {
-      errorMessage: "Failed to resend confirmation email. Please try again.",
-    };
-  }
-};
-
-export const resetPasswordAction = async (email: string) => {
-  try {
-    const emailValidation = validateInput(emailSchema, email);
-    if (!emailValidation.success) {
-      return { errorMessage: emailValidation.error };
-    }
-
-    const { auth } = await createClient();
-    await auth.resetPasswordForEmail(emailValidation.data, {
-      redirectTo: `${getAppBaseUrl()}/reset-password`,
-    });
-
-    return { errorMessage: null };
-  } catch {
-    return {
-      errorMessage: "Failed to send password reset email. Please try again.",
-    };
-  }
-};
-
-export const updatePasswordAction = async (newPassword: string) => {
-  try {
-    await requireAuth();
-    const passwordValidation = validateInput(passwordSchema, newPassword);
-    if (!passwordValidation.success) {
-      return { errorMessage: passwordValidation.error };
-    }
-
-    const { auth } = await createClient();
-    const { error } = await auth.updateUser({
-      password: passwordValidation.data,
-    });
-
-    if (error) {
-      return { errorMessage: "Failed to update password. Please try again." };
-    }
-    return { errorMessage: null };
-  } catch {
-    return { errorMessage: "Failed to update password. Please try again." };
-  }
-};
-
-export const getAllUsersAction = async () => {
-  try {
-    await requireRole(["admin", "supervisor"]);
-    const users = await prisma.user.findMany({
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        createdAt: true,
-        lastActiveAt: true,
-        role: true,
-        blocked: true,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 1000,
-    });
-
-    return { errorMessage: null, users };
-  } catch (error) {
-    return { errorMessage: handleError(error).errorMessage, users: [] };
-  }
-};
-
-export const promoteToAdminAction = async (userId: string) => {
-  try {
-    const user = await requireRole(["supervisor"]);
-    if (!isValidUUID(userId)) {
-      return { errorMessage: "Invalid user ID", success: false };
-    }
-    if (userId === user.id) {
-      return { errorMessage: "You cannot promote yourself", success: false };
-    }
-
-    await prisma.user.update({
-      where: { id: userId },
-      data: { role: "admin" },
-    });
-
-    return { errorMessage: null, success: true };
-  } catch {
-    return { errorMessage: "Failed to promote user", success: false };
-  }
-};
-
-export const demoteFromAdminAction = async (userId: string) => {
-  try {
-    const user = await requireRole(["supervisor"]);
-    if (!isValidUUID(userId)) {
-      return { errorMessage: "Invalid user ID", success: false };
-    }
-    if (userId === user.id) {
-      return { errorMessage: "You cannot demote yourself", success: false };
-    }
-
-    const target = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-    if (!target) {
-      return { errorMessage: "User not found", success: false };
-    }
-    if (target.role !== "admin") {
-      return { errorMessage: "User is not an admin", success: false };
-    }
-
-    await prisma.user.update({
-      where: { id: userId },
-      data: { role: "user" },
-    });
-
-    return { errorMessage: null, success: true };
-  } catch {
-    return { errorMessage: "Failed to demote user", success: false };
+    return safeError(error, "Failed to update name.");
   }
 };
 
@@ -385,119 +234,131 @@ export const updateUserActivityAction = async () => {
     });
     return { errorMessage: null };
   } catch (error) {
-    return handleError(error);
+    return safeError(error);
   }
 };
 
-export const blockUserAction = async (userId: string) => {
+export const getAllUsersAction = async () => {
   try {
-    const user = await requireRole(["supervisor"]);
+    await requireRole(["admin", "supervisor"]);
+    const users = await prisma.user.findMany({
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        blocked: true,
+        createdAt: true,
+        lastActiveAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 1000,
+    });
+    return { errorMessage: null, users };
+  } catch (error) {
+    return { ...safeError(error, "Failed to fetch users."), users: [] };
+  }
+};
+
+async function supervisorManageUser(
+  userId: string,
+  action: "promote" | "demote" | "block" | "unblock",
+) {
+  try {
+    const actor = await requireRole(["supervisor"]);
     if (!isValidUUID(userId)) {
       return { errorMessage: "Invalid user ID", success: false };
     }
-    if (userId === user.id) {
-      return { errorMessage: "You cannot block yourself", success: false };
+    if (userId === actor.id && action !== "unblock") {
+      return { errorMessage: `You cannot ${action} yourself`, success: false };
     }
 
     const target = await prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true },
+      select: { role: true, blocked: true },
     });
-    if (!target) {
-      return { errorMessage: "User not found", success: false };
+    if (!target) return { errorMessage: "User not found", success: false };
+
+    if (action === "demote" && target.role !== "admin") {
+      return { errorMessage: "User is not an admin", success: false };
     }
-    if (target.role === "supervisor") {
+    if (action === "block" && target.role === "supervisor") {
       return { errorMessage: "Cannot block supervisors", success: false };
     }
-
-    await prisma.user.update({
-      where: { id: userId },
-      data: { blocked: true },
-    });
-
-    return { errorMessage: null, success: true };
-  } catch {
-    return { errorMessage: "Failed to block user", success: false };
-  }
-};
-
-export const unblockUserAction = async (userId: string) => {
-  try {
-    await requireRole(["supervisor"]);
-    if (!isValidUUID(userId)) {
-      return { errorMessage: "Invalid user ID", success: false };
-    }
-
-    const target = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { blocked: true },
-    });
-    if (!target) {
-      return { errorMessage: "User not found", success: false };
-    }
-    if (!target.blocked) {
+    if (action === "unblock" && !target.blocked) {
       return { errorMessage: "User is not blocked", success: false };
     }
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: { blocked: false },
-    });
+    const data =
+      action === "promote"
+        ? { role: "admin" }
+        : action === "demote"
+          ? { role: "user" }
+          : action === "block"
+            ? { blocked: true }
+            : { blocked: false };
 
+    await prisma.user.update({ where: { id: userId }, data });
     return { errorMessage: null, success: true };
-  } catch {
-    return { errorMessage: "Failed to unblock user", success: false };
+  } catch (error) {
+    return { ...safeError(error, `Failed to ${action} user.`), success: false };
   }
-};
+}
+
+export async function promoteToAdminAction(userId: string) {
+  return supervisorManageUser(userId, "promote");
+}
+
+export async function demoteFromAdminAction(userId: string) {
+  return supervisorManageUser(userId, "demote");
+}
+
+export async function blockUserAction(userId: string) {
+  return supervisorManageUser(userId, "block");
+}
+
+export async function unblockUserAction(userId: string) {
+  return supervisorManageUser(userId, "unblock");
+}
 
 export const deleteAccountAction = async (password: string) => {
   try {
     const user = await requireAuth();
-    if (!user.email) {
-      return { errorMessage: "User email not found", success: false };
-    }
+    if (!user.email) return { errorMessage: "User email not found", success: false };
 
-    const passwordValidation = validateInput(passwordSchema, password);
-    if (!passwordValidation.success) {
+    const passwordRes = validateInput(passwordSchema, password);
+    if (!passwordRes.success) {
       return { errorMessage: "Invalid password", success: false };
     }
 
-    const { url, anonKey } = getSupabaseServerEnv();
+    const { url, anonKey } = getSupabaseConfig();
     const { createClient: createSupabaseClient } = await import(
       "@supabase/supabase-js"
     );
-    const tempClient = createSupabaseClient(url, anonKey, {
+    const verifier = createSupabaseClient(url, anonKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-
-    const { error: signInError } = await tempClient.auth.signInWithPassword({
+    const { error: signInError } = await verifier.auth.signInWithPassword({
       email: user.email,
-      password: passwordValidation.data,
+      password: passwordRes.data,
     });
-
     if (signInError) {
-      return {
-        errorMessage: "Invalid password. Please try again.",
-        success: false,
-      };
+      return { errorMessage: "Invalid password", success: false };
     }
 
     await prisma.$transaction(async (tx) => {
-      const userWithRelations = await tx.user.findUnique({
+      const existing = await tx.user.findUnique({
         where: { id: user.id },
         include: { collaboratedNotes: { select: { id: true } } },
       });
-      if (!userWithRelations) {
-        throw new Error("User not found");
-      }
+      if (!existing) throw new Error("User not found");
 
-      for (const note of userWithRelations.collaboratedNotes) {
+      for (const note of existing.collaboratedNotes) {
         await tx.note.update({
           where: { id: note.id },
           data: { collaborators: { disconnect: { id: user.id } } },
         });
       }
-
       await tx.user.delete({ where: { id: user.id } });
     });
 
@@ -510,18 +371,14 @@ export const deleteAccountAction = async (password: string) => {
         );
         await adminClient.auth.admin.deleteUser(user.id);
       } catch {
-        // Ignore auth-provider cleanup failure after DB deletion
+        // Non-blocking cleanup
       }
     }
 
     const { auth } = await createClient();
     await auth.signOut();
-
     return { errorMessage: null, success: true };
-  } catch {
-    return {
-      errorMessage: "Failed to delete account. Please try again.",
-      success: false,
-    };
+  } catch (error) {
+    return { ...safeError(error, "Failed to delete account."), success: false };
   }
 };

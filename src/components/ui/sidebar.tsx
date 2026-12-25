@@ -179,12 +179,11 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
-  const [hasMounted, setHasMounted] = React.useState(false)
-
-  // Prevent hydration mismatch by ensuring mobile check only happens after mount
-  React.useEffect(() => {
-    setHasMounted(true)
-  }, [])
+  const hasMounted = React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
 
   if (collapsible === "none") {
     return (

@@ -22,25 +22,20 @@ function ImageResizeModal({
 }: Props) {
   const [width, setWidth] = useState(currentWidth || 400);
   const [height, setHeight] = useState(currentHeight || 300);
-  const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+  const [aspectRatio, setAspectRatio] = useState<number | null>(
+    currentWidth && currentHeight ? currentWidth / currentHeight : null,
+  );
   const [lockAspectRatio, setLockAspectRatio] = useState(true);
 
   useEffect(() => {
-    if (currentWidth && currentHeight) {
-      setAspectRatio(currentWidth / currentHeight);
-    } else {
-      // Load image to get natural dimensions
-      const img = new Image();
-      img.onload = () => {
-        const ratio = img.naturalWidth / img.naturalHeight;
-        setAspectRatio(ratio);
-        if (!currentWidth && !currentHeight) {
-          setWidth(img.naturalWidth);
-          setHeight(img.naturalHeight);
-        }
-      };
-      img.src = imageSrc;
-    }
+    if (currentWidth && currentHeight) return;
+    const img = new Image();
+    img.onload = () => {
+      setAspectRatio(img.naturalWidth / img.naturalHeight);
+      setWidth(img.naturalWidth);
+      setHeight(img.naturalHeight);
+    };
+    img.src = imageSrc;
   }, [imageSrc, currentWidth, currentHeight]);
 
   const handleWidthChange = (value: string) => {

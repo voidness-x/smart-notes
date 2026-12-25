@@ -94,8 +94,7 @@ function ImageCropModal({ imageSrc, onCropComplete, onCancel }: Props) {
     try {
       const croppedImage = await createCroppedImage(imageSrc, croppedAreaPixels);
       onCropComplete(croppedImage);
-    } catch (error) {
-      console.error("Error cropping image:", error);
+    } catch {
       onCropComplete(imageSrc);
     }
   };
