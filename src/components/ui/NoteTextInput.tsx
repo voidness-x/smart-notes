@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
@@ -37,23 +36,10 @@ import {
 import { debounceTimeout } from "@/lib/constants";
 import useNote from "@/hooks/useNote";
 import { useRealtimeNote } from "@/hooks/useRealtimeNote";
-import type { NotebookItem } from "@/lib/types";
+import { htmlToPlainText } from "@/lib/utils";
 import { Button } from "./button";
 import { Input } from "./input";
 import EditorToolbar from "./EditorToolbar";
-
-type Props = {
-  noteId: string;
-  startingNoteText: string;
-  startingTags?: string[];
-  startingTitle?: string;
-  startingPinned?: boolean;
-  startingArchived?: boolean;
-  startingNotebookId?: string | null;
-  notebooks?: NotebookItem[];
-  isAuthor?: boolean;
-  isCollaborative?: boolean;
-};
 
 function computeStats(plainText: string) {
   const words = plainText.trim().split(/\s+/).filter(Boolean).length;
@@ -61,60 +47,97 @@ function computeStats(plainText: string) {
   return { words, chars, readingMinutes: Math.max(1, Math.ceil(words / 200)) };
 }
 
-export default function NoteTextInput({
-  noteId,
-  startingNoteText,
-  startingTags = [],
-  startingTitle = "",
-  startingPinned = false,
-  startingArchived = false,
-  startingNotebookId = null,
-  notebooks = [],
-  isAuthor = false,
-  isCollaborative = false,
-}: Props) {
-  const router = useRouter();
-  const noteIdParam = useSearchParams().get("noteId") || "";
-  const { setActiveNoteId, setNoteText, setNoteTitle, setNoteTags } = useNote();
+type PendingSave = {
+  noteId: string;
+  html?: string;
+  title?: string;
+};
+
+export default function NoteTextInput() {
+  const {
+    userId,
+    activeNote,
+    activeNoteId,
+    notebooks,
+    updateNoteLocal,
+    upsertNoteLocal,
+    selectNote,
+  } = useNote();
+
+  const noteId = activeNote?.id ?? "";
+  const isAuthor = Boolean(activeNote && userId && activeNote.authorId === userId);
+  const isCollaborative = activeNote?.isCollaborative ?? false;
+  const title = activeNote?.title === "No title" ? "" : (activeNote?.title ?? "");
+  const tags = useMemo(() => activeNote?.tags ?? [], [activeNote?.tags]);
+  const pinned = activeNote?.pinned ?? false;
+  const archived = activeNote?.archived ?? false;
+  const notebookId = activeNote?.notebookId ?? "";
 
   const textSaveRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const titleSaveRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const syncRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const statusClearRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isSwitchingRef = useRef(false);
   const isRemoteUpdateRef = useRef(false);
+  const pendingSaveRef = useRef<PendingSave | null>(null);
+  const activeNoteIdRef = useRef(noteId);
+  const activeNoteTextRef = useRef(activeNote?.text ?? "");
 
-  const [title, setTitle] = useState(startingTitle === "No title" ? "" : startingTitle);
-  const [tags, setTags] = useState<string[]>(startingTags);
   const [tagInput, setTagInput] = useState("");
-  const [pinned, setPinned] = useState(startingPinned);
-  const [archived, setArchived] = useState(startingArchived);
-  const [notebookId, setNotebookId] = useState<string>(startingNotebookId ?? "");
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "">("");
   const [isCompressingImage, setIsCompressingImage] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
-  const [stats, setStats] = useState({ words: 0, chars: 0, readingMinutes: 1 });
+
+  const stats = useMemo(
+    () => computeStats(htmlToPlainText(activeNote?.text ?? "")),
+    [activeNote?.text],
+  );
+
+  const flushPendingSave = useCallback(() => {
+    clearTimeout(textSaveRef.current);
+    clearTimeout(titleSaveRef.current);
+    const pending = pendingSaveRef.current;
+    if (!pending) return;
+    pendingSaveRef.current = null;
+    if (pending.html !== undefined) {
+      void updateNoteAction(pending.noteId, pending.html);
+    }
+    if (pending.title !== undefined) {
+      void updateNoteTitleAction(pending.noteId, pending.title);
+    }
+  }, []);
 
   useEffect(() => {
-    setActiveNoteId(noteId);
-    setNoteText(startingNoteText);
-    setNoteTitle(startingTitle || "No title");
-    setNoteTags(startingTags);
+    activeNoteTextRef.current = activeNote?.text ?? "";
+  }, [activeNote?.text]);
+
+  useEffect(() => {
     return () => {
-      clearTimeout(textSaveRef.current);
-      clearTimeout(titleSaveRef.current);
-      clearTimeout(syncRef.current);
+      flushPendingSave();
+      clearTimeout(statusClearRef.current);
     };
-  }, [
-    noteId,
-    startingNoteText,
-    startingTitle,
-    startingTags,
-    setActiveNoteId,
-    setNoteText,
-    setNoteTitle,
-    setNoteTags,
-  ]);
+  }, [flushPendingSave]);
+
+  const handleRealtimeChange = useCallback(
+    (newText: string, newTitle?: string, newTags?: string[]) => {
+      const targetId = activeNoteIdRef.current;
+      if (!targetId) return;
+      updateNoteLocal(targetId, {
+        text: newText,
+        ...(newTitle !== undefined && { title: newTitle }),
+        ...(newTags !== undefined && { tags: newTags }),
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [updateNoteLocal],
+  );
+
+  const { markLocalUpdate } = useRealtimeNote(
+    noteId || null,
+    handleRealtimeChange,
+    isCollaborative && Boolean(noteId),
+  );
 
   const editor = useEditor({
     extensions: [
@@ -134,69 +157,69 @@ export default function NoteTextInput({
         HTMLAttributes: { class: "max-w-full h-auto rounded-lg border" },
       }),
     ],
-    content: startingNoteText,
+    content: activeNote?.text ?? "",
     immediatelyRender: false,
-    onCreate: ({ editor: ed }) => {
-      setStats(computeStats(ed.getText()));
-    },
     editorProps: {
       attributes: {
         class: "min-h-[52vh] p-5 focus:outline-none max-w-none",
       },
     },
     onUpdate: ({ editor: ed }) => {
-      if (isRemoteUpdateRef.current) return;
-      const html = ed.getHTML();
-      setStats(computeStats(ed.getText()));
+      if (isSwitchingRef.current || isRemoteUpdateRef.current) return;
+      const targetId = activeNoteIdRef.current;
+      if (!targetId) return;
 
-      clearTimeout(syncRef.current);
-      syncRef.current = setTimeout(() => setNoteText(html), 120);
+      const html = ed.getHTML();
+      updateNoteLocal(targetId, {
+        text: html,
+        updatedAt: new Date().toISOString(),
+      });
+
+      pendingSaveRef.current = {
+        ...pendingSaveRef.current,
+        noteId: targetId,
+        html,
+      };
 
       setSaveStatus("saving");
       clearTimeout(textSaveRef.current);
       textSaveRef.current = setTimeout(async () => {
-        if (isCollaborative && noteIdParam === noteId) markLocalUpdate();
-        const result = await updateNoteAction(noteId, html);
+        if (pendingSaveRef.current?.noteId === targetId) {
+          pendingSaveRef.current = {
+            ...pendingSaveRef.current,
+            html: undefined,
+          };
+        }
+        markLocalUpdate();
+        const result = await updateNoteAction(targetId, html);
         if (result.errorMessage) {
           toast.error(result.errorMessage);
           setSaveStatus("");
         } else {
           setSaveStatus("saved");
-          setTimeout(() => setSaveStatus(""), 1500);
+          clearTimeout(statusClearRef.current);
+          statusClearRef.current = setTimeout(() => setSaveStatus(""), 1500);
         }
       }, debounceTimeout);
     },
   });
 
-  const handleRealtimeChange = useCallback(
-    (newText: string, newTitle?: string, newTags?: string[]) => {
-      if (!editor || noteIdParam !== noteId) return;
-      isRemoteUpdateRef.current = true;
-      if (newText !== editor.getHTML()) {
-        editor.commands.setContent(newText, { emitUpdate: false });
-        setStats(computeStats(editor.getText()));
-        setNoteText(newText);
-      }
-      if (newTitle !== undefined) {
-        setTitle(newTitle === "No title" ? "" : newTitle);
-        setNoteTitle(newTitle);
-      }
-      if (newTags) {
-        setTags(newTags);
-        setNoteTags(newTags);
-      }
-      setTimeout(() => {
-        isRemoteUpdateRef.current = false;
-      }, 50);
-    },
-    [editor, noteId, noteIdParam, setNoteText, setNoteTitle, setNoteTags],
-  );
+  // Switch active note content in-place without unmounting Tiptap (0ms switch)
+  useEffect(() => {
+    const prevId = activeNoteIdRef.current;
+    if (prevId !== noteId) {
+      flushPendingSave();
+      activeNoteIdRef.current = noteId;
+    }
 
-  const { markLocalUpdate } = useRealtimeNote(
-    noteId || null,
-    handleRealtimeChange,
-    isCollaborative && Boolean(noteId),
-  );
+    if (!editor) return;
+    const nextHtml = activeNoteTextRef.current;
+    if (editor.getHTML() !== nextHtml) {
+      isSwitchingRef.current = true;
+      editor.commands.setContent(nextHtml, { emitUpdate: false });
+      isSwitchingRef.current = false;
+    }
+  }, [editor, noteId, activeNote?.text, flushPendingSave]);
 
   // Manual save shortcut (Cmd/Ctrl + S)
   useEffect(() => {
@@ -206,6 +229,7 @@ export default function NoteTextInput({
         if (!editor || !noteId) return;
         clearTimeout(textSaveRef.current);
         clearTimeout(titleSaveRef.current);
+        pendingSaveRef.current = null;
         const html = editor.getHTML();
         const normalizedTitle = title.trim() || "No title";
         setSaveStatus("saving");
@@ -219,7 +243,8 @@ export default function NoteTextInput({
           } else {
             setSaveStatus("saved");
             toast.success("Note saved");
-            setTimeout(() => setSaveStatus(""), 1500);
+            clearTimeout(statusClearRef.current);
+            statusClearRef.current = setTimeout(() => setSaveStatus(""), 1500);
           }
         });
       }
@@ -229,21 +254,36 @@ export default function NoteTextInput({
   }, [editor, noteId, title]);
 
   const handleTitleChange = (value: string) => {
-    setTitle(value);
+    if (!noteId) return;
     const normalized = value.trim() || "No title";
-    if (noteIdParam === noteId) setNoteTitle(normalized);
+    updateNoteLocal(noteId, {
+      title: value,
+      updatedAt: new Date().toISOString(),
+    });
+
+    pendingSaveRef.current = {
+      ...pendingSaveRef.current,
+      noteId,
+      title: normalized,
+    };
 
     clearTimeout(titleSaveRef.current);
     titleSaveRef.current = setTimeout(async () => {
-      if (isCollaborative && noteIdParam === noteId) markLocalUpdate();
+      if (pendingSaveRef.current?.noteId === noteId) {
+        pendingSaveRef.current = {
+          ...pendingSaveRef.current,
+          title: undefined,
+        };
+      }
+      if (isCollaborative) markLocalUpdate();
       await updateNoteTitleAction(noteId, normalized);
     }, debounceTimeout);
   };
 
   const persistTags = async (next: string[]) => {
-    setTags(next);
-    setNoteTags(next);
-    if (isCollaborative && noteIdParam === noteId) markLocalUpdate();
+    if (!noteId) return;
+    updateNoteLocal(noteId, { tags: next, updatedAt: new Date().toISOString() });
+    if (isCollaborative) markLocalUpdate();
     const res = await updateNoteTagsAction(noteId, next);
     if (res.errorMessage) toast.error(res.errorMessage);
   };
@@ -305,53 +345,58 @@ export default function NoteTextInput({
   };
 
   const handleTogglePin = async () => {
+    if (!noteId) return;
+    const prevPinned = pinned;
+    updateNoteLocal(noteId, { pinned: !prevPinned });
     const res = await togglePinAction(noteId);
     if (res.errorMessage) {
+      updateNoteLocal(noteId, { pinned: prevPinned });
       toast.error(res.errorMessage);
-      return;
     }
-    if ("pinned" in res && typeof res.pinned === "boolean") setPinned(res.pinned);
-    router.refresh();
   };
 
   const handleToggleArchive = async () => {
+    if (!noteId) return;
+    const prevArchived = archived;
+    updateNoteLocal(noteId, { archived: !prevArchived, pinned: false });
     const res = await toggleArchiveAction(noteId);
     if (res.errorMessage) {
+      updateNoteLocal(noteId, { archived: prevArchived });
       toast.error(res.errorMessage);
       return;
     }
-    if ("archived" in res && typeof res.archived === "boolean") {
-      setArchived(res.archived);
-      toast.success(res.archived ? "Note archived" : "Note restored");
-    }
-    router.refresh();
+    toast.success(!prevArchived ? "Note archived" : "Note restored");
   };
 
   const handleDuplicate = async () => {
+    if (!noteId) return;
+    flushPendingSave();
     setDuplicating(true);
     const res = await duplicateNoteAction(noteId);
     setDuplicating(false);
-    if (res.errorMessage || !res.noteId) {
+    if (res.errorMessage || !res.noteId || !res.note) {
       toast.error(res.errorMessage || "Failed to duplicate note");
       return;
     }
+    upsertNoteLocal(res.note);
+    selectNote(res.noteId);
     toast.success("Note duplicated");
-    router.push(`/notes?noteId=${res.noteId}`);
-    router.refresh();
   };
 
   const handleNotebookChange = async (value: string) => {
-    setNotebookId(value);
+    if (!noteId) return;
+    const prevNotebookId = notebookId || null;
+    updateNoteLocal(noteId, { notebookId: value || null });
     const res = await moveNoteToNotebookAction(noteId, value || null);
     if (res.errorMessage) {
+      updateNoteLocal(noteId, { notebookId: prevNotebookId });
       toast.error(res.errorMessage);
       return;
     }
     toast.success("Notebook updated");
-    router.refresh();
   };
 
-  if (!noteId) {
+  if (!activeNoteId || !activeNote) {
     return (
       <div className="text-muted-foreground flex h-64 w-full max-w-4xl items-center justify-center rounded-xl border text-sm">
         Select a note from the sidebar or press ⌘K to search.

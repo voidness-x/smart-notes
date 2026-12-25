@@ -5,17 +5,18 @@ import { useRouter } from "next/navigation";
 import { v4 as uuidv4 } from "uuid";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
-import type { User } from "@supabase/supabase-js";
 import { createNoteAction } from "@/actions/notes";
+import useNote from "@/hooks/useNote";
 import { Button } from "./button";
 
 type Props = {
-  user: User | null;
+  user: { id: string; email?: string } | null;
   defaultNotebookId?: string | null;
 };
 
 export default function NewNoteButton({ user, defaultNotebookId }: Props) {
   const router = useRouter();
+  const { upsertNoteLocal, removeNoteLocal, selectNote } = useNote();
   const [loading, setLoading] = useState(false);
 
   const handleClick = async () => {
@@ -24,19 +25,34 @@ export default function NewNoteButton({ user, defaultNotebookId }: Props) {
       return;
     }
 
-    setLoading(true);
     const uuid = uuidv4();
+    const now = new Date().toISOString();
+    upsertNoteLocal({
+      id: uuid,
+      title: "No title",
+      text: "",
+      tags: [],
+      pinned: false,
+      archived: false,
+      isCollaborative: false,
+      authorId: user.id,
+      notebookId: defaultNotebookId ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    selectNote(uuid);
+
+    setLoading(true);
     const result = await createNoteAction(uuid, defaultNotebookId);
     setLoading(false);
 
     if (result.errorMessage) {
+      removeNoteLocal(uuid);
       toast.error(result.errorMessage);
       return;
     }
 
     toast.success("New note created");
-    router.push(`/notes?noteId=${uuid}`);
-    router.refresh();
   };
 
   return (

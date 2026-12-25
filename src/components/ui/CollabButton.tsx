@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Check, Copy, Loader2, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -11,6 +10,7 @@ import {
   sendInviteByUserIdAction,
   toggleCollaborationAction,
 } from "@/actions/collaboration";
+import useNote from "@/hooks/useNote";
 import type { UserSummary } from "@/lib/types";
 import { Button } from "./button";
 import {
@@ -30,7 +30,7 @@ type Props = {
 };
 
 export default function CollabButton({ noteId, isCollaborative }: Props) {
-  const router = useRouter();
+  const { updateNoteLocal } = useNote();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [inviteLink, setInviteLink] = useState("");
@@ -61,8 +61,8 @@ export default function CollabButton({ noteId, isCollaborative }: Props) {
       return;
     }
     toast.success(isCollaborative ? "Collaboration disabled" : "Collaboration enabled");
+    updateNoteLocal(noteId, { isCollaborative: !isCollaborative });
     if (isCollaborative) setCollaborators([]);
-    router.refresh();
   };
 
   const handleCreateLink = async () => {
@@ -99,7 +99,6 @@ export default function CollabButton({ noteId, isCollaborative }: Props) {
     }
     setCollaborators((prev) => prev.filter((c) => c.id !== collaboratorId));
     toast.success("Collaborator removed");
-    router.refresh();
   };
 
   const handleCopy = async () => {

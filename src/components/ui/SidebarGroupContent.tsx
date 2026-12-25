@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
 import Fuse from "fuse.js";
 import { toast } from "sonner";
 import {
@@ -28,7 +27,6 @@ import {
 } from "@/actions/notebooks";
 import { togglePinAction } from "@/actions/notes";
 import useNote from "@/hooks/useNote";
-import type { NotebookItem, NoteItem } from "@/lib/types";
 import SelectNoteButton from "./SelectNoteButton";
 import DeleteNoteButton from "./DeleteNoteButton";
 
@@ -43,67 +41,50 @@ const NOTEBOOK_COLORS = [
   "#ef4444",
 ];
 
-type Props = {
-  notes: NoteItem[];
-  notebooks: NotebookItem[];
-};
-
-export default function SidebarGroupContent({ notes, notebooks }: Props) {
-  const router = useRouter();
-  const noteIdParam = useSearchParams().get("noteId") || "";
-  const { activeNoteId, noteText, noteTitle, noteTags } = useNote();
+export default function SidebarGroupContent() {
+  const { notes, notebooks, setNotebooks, updateNoteLocal } = useNote();
 
   const [searchText, setSearchText] = useState("");
   const [view, setView] = useState<ViewFilter>("all");
-  const [selectedNotebookId, setSelectedNotebookId] = useState<string | null>(null);
+  const [selectedNotebookId, setSelectedNotebookId] = useState<string | null>(
+    null,
+  );
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
-  const [pinOverrides, setPinOverrides] = useState<Record<string, boolean>>({});
   const [showNewNotebook, setShowNewNotebook] = useState(false);
   const [newNotebookName, setNewNotebookName] = useState("");
   const [newNotebookColor, setNewNotebookColor] = useState(NOTEBOOK_COLORS[0]);
-  const [editingNotebookId, setEditingNotebookId] = useState<string | null>(null);
+  const [editingNotebookId, setEditingNotebookId] = useState<string | null>(
+    null,
+  );
   const [editNotebookName, setEditNotebookName] = useState("");
   const [editNotebookColor, setEditNotebookColor] = useState(NOTEBOOK_COLORS[0]);
   const [isPending, startTransition] = useTransition();
 
-  const mergedNotes = useMemo(() => {
-    return notes
-      .filter((note) => !deletedIds.has(note.id))
-      .map((note) => {
-        const pinned = pinOverrides[note.id] ?? note.pinned;
-        if (note.id !== activeNoteId || note.id !== noteIdParam) {
-          return { ...note, pinned };
-        }
-        return {
-          ...note,
-          pinned,
-          text: noteText || note.text,
-          title: noteTitle || note.title,
-          tags: noteTags.length > 0 ? noteTags : note.tags,
-        };
-      })
-      .sort((a, b) => {
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-      });
-  }, [notes, deletedIds, pinOverrides, activeNoteId, noteIdParam, noteText, noteTitle, noteTags]);
+  const notebookNoteCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const note of notes) {
+      if (note.notebookId) {
+        counts.set(note.notebookId, (counts.get(note.notebookId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [notes]);
 
   const allTags = useMemo(() => {
     const set = new Set<string>();
-    for (const note of mergedNotes) {
+    for (const note of notes) {
       if (!note.archived) note.tags.forEach((tag) => set.add(tag));
     }
     return Array.from(set).sort();
-  }, [mergedNotes]);
+  }, [notes]);
 
   const fuse = useMemo(
-    () => new Fuse(mergedNotes, { keys: ["title", "text", "tags"], threshold: 0.4 }),
-    [mergedNotes],
+    () => new Fuse(notes, { keys: ["title", "text", "tags"], threshold: 0.4 }),
+    [notes],
   );
 
   const filteredNotes = useMemo(() => {
-    let list = mergedNotes.filter((note) => {
+    let list = notes.filter((note) => {
       if (view === "archived") return note.archived;
       if (note.archived) return false;
       if (view === "pinned") return note.pinned;
@@ -121,17 +102,15 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
       list = list.filter((note) => ids.has(note.id));
     }
     return list;
-  }, [mergedNotes, view, selectedNotebookId, selectedTag, searchText, fuse]);
+  }, [notes, view, selectedNotebookId, selectedTag, searchText, fuse]);
 
   const handleTogglePin = async (noteId: string) => {
-    const current = mergedNotes.find((n) => n.id === noteId)?.pinned ?? false;
-    setPinOverrides((prev) => ({ ...prev, [noteId]: !current }));
+    const current = notes.find((n) => n.id === noteId)?.pinned ?? false;
+    updateNoteLocal(noteId, { pinned: !current });
     const result = await togglePinAction(noteId);
     if (result.errorMessage) {
-      setPinOverrides((prev) => ({ ...prev, [noteId]: current }));
+      updateNoteLocal(noteId, { pinned: current });
       toast.error(result.errorMessage);
-    } else {
-      router.refresh();
     }
   };
 
@@ -140,18 +119,20 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
     if (!trimmed) return;
     startTransition(async () => {
       const result = await createNotebookAction(trimmed, newNotebookColor);
-      if (result.errorMessage) {
-        toast.error(result.errorMessage);
+      if (result.errorMessage || !result.notebook) {
+        toast.error(result.errorMessage || "Failed to create notebook");
         return;
       }
+      setNotebooks((prev) =>
+        [...prev, result.notebook!].sort((a, b) => a.name.localeCompare(b.name)),
+      );
       setNewNotebookName("");
       setShowNewNotebook(false);
       toast.success("Notebook created");
-      router.refresh();
     });
   };
 
-  const startEditNotebook = (nb: NotebookItem) => {
+  const startEditNotebook = (nb: { id: string; name: string; color: string }) => {
     setEditingNotebookId(nb.id);
     setEditNotebookName(nb.name);
     setEditNotebookColor(nb.color);
@@ -159,31 +140,39 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
 
   const handleSaveEditNotebook = () => {
     if (!editingNotebookId || !editNotebookName.trim()) return;
+    const id = editingNotebookId;
     startTransition(async () => {
-      const res = await updateNotebookAction(editingNotebookId, {
+      const res = await updateNotebookAction(id, {
         name: editNotebookName.trim(),
         color: editNotebookColor,
       });
-      if (res.errorMessage) {
-        toast.error(res.errorMessage);
+      if (res.errorMessage || !res.notebook) {
+        toast.error(res.errorMessage || "Failed to update notebook");
         return;
       }
+      setNotebooks((prev) =>
+        prev
+          .map((nb) => (nb.id === id ? res.notebook! : nb))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
       setEditingNotebookId(null);
       toast.success("Notebook updated");
-      router.refresh();
     });
   };
 
   const handleDeleteNotebook = (id: string, name: string) => {
+    const prevNotebooks = notebooks;
+    setNotebooks((prev) => prev.filter((nb) => nb.id !== id));
+    if (selectedNotebookId === id) setSelectedNotebookId(null);
+
     startTransition(async () => {
       const result = await deleteNotebookAction(id);
       if (result.errorMessage) {
+        setNotebooks(prevNotebooks);
         toast.error(result.errorMessage);
         return;
       }
-      if (selectedNotebookId === id) setSelectedNotebookId(null);
       toast.success(`Deleted notebook "${name}"`);
-      router.refresh();
     });
   };
 
@@ -234,7 +223,11 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
             onClick={() => setShowNewNotebook((prev) => !prev)}
             aria-label="Create notebook"
           >
-            {showNewNotebook ? <X className="size-3.5" /> : <FolderPlus className="size-3.5" />}
+            {showNewNotebook ? (
+              <X className="size-3.5" />
+            ) : (
+              <FolderPlus className="size-3.5" />
+            )}
           </Button>
         </div>
 
@@ -256,7 +249,9 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
                     type="button"
                     onClick={() => setNewNotebookColor(color)}
                     className={`size-4 rounded-full border ${
-                      newNotebookColor === color ? "ring-ring ring-2 ring-offset-1" : ""
+                      newNotebookColor === color
+                        ? "ring-ring ring-2 ring-offset-1"
+                        : ""
                     }`}
                     style={{ backgroundColor: color }}
                     aria-label={`Select color ${color}`}
@@ -281,10 +276,14 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
             {notebooks.map((nb) => {
               const active = selectedNotebookId === nb.id;
               const isEditing = editingNotebookId === nb.id;
+              const count = notebookNoteCounts.get(nb.id) ?? nb._count?.notes ?? 0;
 
               if (isEditing) {
                 return (
-                  <div key={nb.id} className="bg-background space-y-1.5 rounded-md border p-1.5">
+                  <div
+                    key={nb.id}
+                    className="bg-background space-y-1.5 rounded-md border p-1.5"
+                  >
                     <Input
                       value={editNotebookName}
                       onChange={(e) => setEditNotebookName(e.target.value)}
@@ -303,7 +302,9 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
                             type="button"
                             onClick={() => setEditNotebookColor(color)}
                             className={`size-3.5 rounded-full border ${
-                              editNotebookColor === color ? "ring-ring ring-1 ring-offset-1" : ""
+                              editNotebookColor === color
+                                ? "ring-ring ring-1 ring-offset-1"
+                                : ""
                             }`}
                             style={{ backgroundColor: color }}
                             aria-label={`Set color ${color}`}
@@ -337,7 +338,9 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
                 <div
                   key={nb.id}
                   className={`group flex items-center justify-between rounded-md px-2 py-1 text-xs ${
-                    active ? "bg-sidebar-accent font-medium" : "hover:bg-sidebar-accent/50"
+                    active
+                      ? "bg-sidebar-accent font-medium"
+                      : "hover:bg-sidebar-accent/50"
                   }`}
                 >
                   <button
@@ -354,7 +357,7 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
                     />
                     <span className="truncate">{nb.name}</span>
                     <span className="text-muted-foreground ml-auto font-mono text-[10px] tabular-nums">
-                      {nb._count?.notes ?? 0}
+                      {count}
                     </span>
                   </button>
                   <div className="ml-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
@@ -417,21 +420,11 @@ export default function SidebarGroupContent({ notes, notebooks }: Props) {
         {filteredNotes.map((note) => (
           <div
             key={note.id}
-            className="group relative flex items-center justify-between rounded-md border border-transparent px-1 py-0.5 transition-colors hover:border-border"
+            className="hover:border-border group relative flex items-center justify-between rounded-md border border-transparent px-1 py-0.5 transition-colors"
           >
             <SelectNoteButton note={note} onTogglePin={handleTogglePin} />
             <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-              <DeleteNoteButton
-                noteId={note.id}
-                deleteNoteLocally={(id) =>
-                  setDeletedIds((prev) => {
-                    const next = new Set(prev);
-                    next.add(id);
-                    return next;
-                  })
-                }
-                allNotes={mergedNotes}
-              />
+              <DeleteNoteButton noteId={note.id} allNotes={notes} />
             </div>
           </div>
         ))}

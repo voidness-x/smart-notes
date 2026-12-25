@@ -2,7 +2,13 @@
 
 import { prisma } from "@/db/prisma";
 import openai from "@/openai";
-import { requireAuth, safeError, validate, validateNoteAccess } from "@/lib/helpers";
+import {
+  requireAuth,
+  safeError,
+  serializeDates,
+  validate,
+  validateNoteAccess,
+} from "@/lib/helpers";
 import { sanitizeNoteHTML } from "@/lib/security";
 import { toSafeFileName } from "@/lib/markdown";
 import { htmlToPlainText } from "@/lib/utils";
@@ -86,7 +92,7 @@ export async function duplicateNoteAction(noteId: string) {
 
     const newId = uuidv4();
     const baseTitle = (source.title || "Untitled").trim();
-    await prisma.note.create({
+    const created = await prisma.note.create({
       data: {
         id: newId,
         authorId: user.id,
@@ -96,9 +102,13 @@ export async function duplicateNoteAction(noteId: string) {
         notebookId: source.authorId === user.id ? source.notebookId : null,
       },
     });
-    return { errorMessage: null, noteId: newId };
+    return {
+      errorMessage: null,
+      noteId: newId,
+      note: serializeDates(created),
+    };
   } catch (error) {
-    return { ...safeError(error, "Failed to duplicate note."), noteId: null };
+    return { ...safeError(error, "Failed to duplicate note."), noteId: null, note: null };
   }
 }
 
@@ -229,11 +239,11 @@ export const importPdfNoteAction = async (formData: FormData) => {
       (pdfFile.name || "Imported PDF").replace(/\.pdf$/i, "").trim() || "Imported PDF";
     const noteId = uuidv4();
 
-    await prisma.note.create({
+    const created = await prisma.note.create({
       data: { id: noteId, authorId: user.id, title: derivedTitle, text: content },
     });
 
-    return { errorMessage: null, noteId };
+    return { errorMessage: null, noteId, note: serializeDates(created) };
   } catch (error) {
     return safeError(error, "Failed to import PDF.");
   }

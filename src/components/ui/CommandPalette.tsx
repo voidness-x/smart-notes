@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import Fuse from "fuse.js";
 import { v4 as uuidv4 } from "uuid";
+import { toast } from "sonner";
 import {
   FilePlus2,
   FileText,
@@ -16,6 +17,7 @@ import {
   Sun,
 } from "lucide-react";
 import { createNoteAction } from "@/actions/notes";
+import useNote from "@/hooks/useNote";
 import { Button } from "./button";
 import {
   Dialog,
@@ -26,22 +28,23 @@ import {
 } from "./dialog";
 import { Input } from "./input";
 
-type QuickNote = {
-  id: string;
-  title: string | null;
-  tags: string[];
-};
-
 type Props = {
-  notes: QuickNote[];
   isStaff?: boolean;
 };
 
-export default function CommandPalette({ notes, isStaff = false }: Props) {
+export default function CommandPalette({ isStaff = false }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
+  const { notes, userId, selectNote, upsertNoteLocal, removeNoteLocal } =
+    useNote();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+
+  const activeNotes = useMemo(
+    () => notes.filter((n) => !n.archived),
+    [notes],
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -55,17 +58,17 @@ export default function CommandPalette({ notes, isStaff = false }: Props) {
   }, []);
 
   const fuse = useMemo(
-    () => new Fuse(notes, { keys: ["title", "tags"], threshold: 0.4 }),
-    [notes],
+    () => new Fuse(activeNotes, { keys: ["title", "tags"], threshold: 0.4 }),
+    [activeNotes],
   );
 
   const matchedNotes = useMemo(() => {
-    if (!query.trim()) return notes.slice(0, 6);
+    if (!query.trim()) return activeNotes.slice(0, 6);
     return fuse
       .search(query.trim())
       .slice(0, 8)
       .map((r) => r.item);
-  }, [notes, query, fuse]);
+  }, [activeNotes, query, fuse]);
 
   const runAndClose = (fn: () => void | Promise<void>) => {
     setOpen(false);
@@ -73,11 +76,46 @@ export default function CommandPalette({ notes, isStaff = false }: Props) {
     void fn();
   };
 
+  const handleOpenNote = (noteId: string) => {
+    if (pathname === "/notes") {
+      selectNote(noteId);
+    } else {
+      router.push(`/notes?noteId=${encodeURIComponent(noteId)}`);
+    }
+  };
+
   const handleNewNote = async () => {
     const id = uuidv4();
-    await createNoteAction(id);
+    const now = new Date().toISOString();
+    if (userId && pathname === "/notes") {
+      upsertNoteLocal({
+        id,
+        title: "No title",
+        text: "",
+        tags: [],
+        pinned: false,
+        archived: false,
+        isCollaborative: false,
+        authorId: userId,
+        notebookId: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      selectNote(id);
+      const res = await createNoteAction(id);
+      if (res.errorMessage) {
+        removeNoteLocal(id);
+        toast.error(res.errorMessage);
+      }
+      return;
+    }
+
+    const res = await createNoteAction(id);
+    if (res.errorMessage) {
+      toast.error(res.errorMessage);
+      return;
+    }
     router.push(`/notes?noteId=${id}`);
-    router.refresh();
   };
 
   return (
@@ -133,17 +171,23 @@ export default function CommandPalette({ notes, isStaff = false }: Props) {
                 Notes
               </p>
               {matchedNotes.length === 0 ? (
-                <p className="text-muted-foreground px-2 py-2 text-xs">No matching notes.</p>
+                <p className="text-muted-foreground px-2 py-2 text-xs">
+                  No matching notes.
+                </p>
               ) : (
                 matchedNotes.map((note) => (
                   <button
                     key={note.id}
                     type="button"
-                    onClick={() => runAndClose(() => router.push(`/notes?noteId=${note.id}`))}
+                    onClick={() => runAndClose(() => handleOpenNote(note.id))}
                     className="hover:bg-accent flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors"
                   >
                     <FileText className="text-muted-foreground size-4 shrink-0" />
-                    <span className="truncate">{note.title || "Untitled note"}</span>
+                    <span className="truncate">
+                      {note.title && note.title !== "No title"
+                        ? note.title
+                        : "Untitled note"}
+                    </span>
                   </button>
                 ))
               )}
@@ -164,7 +208,9 @@ export default function CommandPalette({ notes, isStaff = false }: Props) {
               <button
                 type="button"
                 onClick={() =>
-                  runAndClose(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"))
+                  runAndClose(() =>
+                    setTheme(resolvedTheme === "dark" ? "light" : "dark"),
+                  )
                 }
                 className="hover:bg-accent flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors"
               >
