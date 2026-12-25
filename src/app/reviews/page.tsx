@@ -1,6 +1,7 @@
 import { getUser } from "@/auth/server";
 import { getReviewsAction, getUserReviewAction } from "@/actions/reviews";
 import ReviewPageClient from "@/components/ui/ReviewPageClient";
+import PageHeader from "@/components/ui/PageHeader";
 import { ensureUserRecord } from "@/lib/helpers";
 import { prisma } from "@/db/prisma";
 import { redirect } from "next/navigation";
@@ -38,10 +39,13 @@ export default async function ReviewsPage() {
   }
 
   return (
-    <ReviewPageClient
-      reviews={reviewsResult.reviews}
-      userReview={reviewResult.review}
-      user={userProfile}
-    />
+    <div className="bg-background min-h-screen">
+      <PageHeader backHref={user ? "/notes" : "/"} backLabel={user ? "Back to Notes" : "Back Home"} />
+      <ReviewPageClient
+        reviews={reviewsResult.reviews}
+        userReview={reviewResult.review}
+        user={userProfile}
+      />
+    </div>
   );
 }

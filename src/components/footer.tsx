@@ -2,73 +2,99 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { HelpCircle, Star, Mail } from "lucide-react";
-import { Button } from "./ui/button";
+import { Github, HelpCircle, Mail, Star } from "lucide-react";
 import { getContactEmail } from "@/lib/env";
 
 export default function Footer() {
   const contactEmail = getContactEmail();
 
   return (
-    <footer className="bg-background border-t py-12 md:py-16">
+    <footer className="bg-background border-t py-14">
       <div className="mx-auto max-w-6xl px-6">
-        <div className="grid gap-8 md:grid-cols-3 md:gap-12">
-          <div className="space-y-4">
-            <Link href="/" className="flex items-center gap-2">
+        <div className="grid gap-10 md:grid-cols-3">
+          <div className="space-y-3">
+            <Link href="/" className="inline-flex items-center gap-2.5">
               <Image
                 src="/Smart Notes.png"
-                height={40}
-                width={40}
-                alt="Smart Notes Logo"
-                className="rounded-full"
+                height={32}
+                width={32}
+                alt="Smart Notes"
+                className="size-8 rounded-full"
               />
-              <span className="text-xl font-semibold">SMART NOTES</span>
+              <span className="text-sm font-semibold tracking-tight">SMART NOTES</span>
             </Link>
-            <p className="text-muted-foreground text-sm">
-              Capture, organize, and enhance your ideas with AI-powered note-taking.
+            <p className="text-muted-foreground max-w-xs text-sm leading-relaxed">
+              A monochrome AI workspace for notes, notebooks, and real-time
+              collaboration.
             </p>
           </div>
 
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Contact Us</h3>
-            <a
-              href={`mailto:${contactEmail}`}
-              className="text-muted-foreground hover:text-primary flex items-center gap-2 text-sm transition-colors"
-            >
-              <Mail className="size-4" />
-              <span className="hover:underline">{contactEmail}</span>
-            </a>
+          <div className="space-y-3">
+            <h3 className="font-mono text-xs font-medium uppercase tracking-widest">
+              Links
+            </h3>
+            <ul className="space-y-2 text-sm">
+              <li>
+                <Link
+                  href="/notes"
+                  className="text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Open Workspace
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/support"
+                  className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 transition-colors"
+                >
+                  <HelpCircle className="size-3.5" />
+                  Support
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/reviews"
+                  className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 transition-colors"
+                >
+                  <Star className="size-3.5" />
+                  Reviews
+                </Link>
+              </li>
+            </ul>
           </div>
 
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Quick Links</h3>
-            <div className="flex flex-col gap-2">
-              <Button
-                asChild
-                variant="ghost"
-                className="text-muted-foreground justify-start transition-colors hover:bg-red-500/5 hover:text-red-500"
-              >
-                <Link href="/support">
-                  <HelpCircle className="mr-2 size-4" />
-                  Contact Support
-                </Link>
-              </Button>
-              <Button
-                asChild
-                variant="ghost"
-                className="text-muted-foreground justify-start transition-colors hover:bg-amber-500/5 hover:text-amber-500"
-              >
-                <Link href="/reviews">
-                  <Star className="mr-2 size-4" />
-                  Review Us
-                </Link>
-              </Button>
-            </div>
+          <div className="space-y-3">
+            <h3 className="font-mono text-xs font-medium uppercase tracking-widest">
+              Connect
+            </h3>
+            <ul className="space-y-2 text-sm">
+              <li>
+                <a
+                  href={`mailto:${contactEmail}`}
+                  className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 transition-colors"
+                >
+                  <Mail className="size-3.5" />
+                  {contactEmail}
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/voidness-x/smart-notes"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 transition-colors"
+                >
+                  <Github className="size-3.5" />
+                  voidness-x/smart-notes
+                </a>
+              </li>
+            </ul>
           </div>
         </div>
 
-        <div className="text-muted-foreground mt-12 border-t pt-8 text-center text-sm">
-          <p>© {new Date().getFullYear()} Smart Notes. All rights reserved.</p>
+        <div className="text-muted-foreground mt-12 flex flex-col items-center justify-between gap-2 border-t pt-6 text-xs sm:flex-row">
+          <p>© {new Date().getFullYear()} Smart Notes. Crafted by Ella - T × Antigravity.</p>
+          <p className="font-mono">smartnotes.voidness.dev</p>
         </div>
       </div>
     </footer>

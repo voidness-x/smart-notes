@@ -1,5 +1,3 @@
-import "@/styles/globals.css";
-import { Toaster } from "sonner";
 import Header from "@/components/ui/Header";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import AppSidebar from "@/components/ui/AppSidebar";
@@ -43,12 +41,11 @@ export default async function NotesLayout({
         </div>
         <div className="flex min-h-screen w-full flex-col overflow-hidden">
           <Header />
-          <main className="flex flex-1 flex-col px-2 pt-6 sm:px-4 sm:pt-10 xl:px-8">
+          <main className="flex flex-1 flex-col px-2 pt-6 sm:px-4 sm:pt-8 xl:px-8">
             {children}
           </main>
         </div>
       </SidebarProvider>
-      <Toaster />
     </NoteProvider>
   );
 }
