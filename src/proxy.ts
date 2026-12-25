@@ -7,9 +7,21 @@ const PROTECTED_PREFIXES = ["/control"];
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
+  const { pathname } = request.nextUrl;
   const { url, anonKey } = getSupabaseConfig();
 
   if (!url || !anonKey) {
+    return supabaseResponse;
+  }
+
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-"));
+
+  if (!hasAuthCookie) {
+    if (PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+      return NextResponse.redirect(new URL("/login", request.nextUrl.origin));
+    }
     return supabaseResponse;
   }
 
@@ -30,17 +42,17 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data } = await supabase.auth.getClaims();
+  const isAuthenticated = Boolean(data?.claims?.sub);
 
-  const { pathname } = request.nextUrl;
-
-  if (user && AUTH_ROUTES.has(pathname)) {
+  if (isAuthenticated && AUTH_ROUTES.has(pathname)) {
     return NextResponse.redirect(new URL("/notes", request.nextUrl.origin));
   }
 
-  if (!user && PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+  if (
+    !isAuthenticated &&
+    PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  ) {
     return NextResponse.redirect(new URL("/login", request.nextUrl.origin));
   }
 

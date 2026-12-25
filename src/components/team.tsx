@@ -5,70 +5,6 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, X } from "lucide-react";
 
-function AntigravityMark() {
-  return (
-    <div className="relative flex size-full items-center justify-center overflow-hidden bg-gradient-to-br from-[#0f172a] via-[#1e1b4b] to-[#0c4a6e]">
-      <svg
-        viewBox="0 0 200 200"
-        className="size-full p-7"
-        role="img"
-        aria-label="Antigravity logo"
-      >
-        <defs>
-          <linearGradient id="ag-ring" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#38bdf8" />
-            <stop offset="50%" stopColor="#818cf8" />
-            <stop offset="100%" stopColor="#c084fc" />
-          </linearGradient>
-          <linearGradient id="ag-core" x1="50%" y1="0%" x2="50%" y2="100%">
-            <stop offset="0%" stopColor="#e0f2fe" />
-            <stop offset="55%" stopColor="#60a5fa" />
-            <stop offset="100%" stopColor="#a855f7" />
-          </linearGradient>
-          <radialGradient id="ag-glow" cx="50%" cy="42%" r="48%">
-            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        <circle cx="100" cy="96" r="78" fill="url(#ag-glow)" />
-
-        {/* Orbital ellipse */}
-        <ellipse
-          cx="100"
-          cy="112"
-          rx="68"
-          ry="22"
-          fill="none"
-          stroke="url(#ag-ring)"
-          strokeWidth="4"
-          strokeLinecap="round"
-          transform="rotate(-18 100 112)"
-          opacity="0.92"
-        />
-
-        {/* Levitating Antigravity delta chevron */}
-        <path
-          d="M100 32 L144 134 L120 134 L100 84 L80 134 L56 134 Z"
-          fill="url(#ag-core)"
-        />
-
-        {/* Inner floating diamond */}
-        <path
-          d="M100 112 L111 130 L100 148 L89 130 Z"
-          fill="#38bdf8"
-          opacity="0.9"
-        />
-
-        {/* Accent stars */}
-        <circle cx="152" cy="54" r="3.5" fill="#e0f2fe" />
-        <circle cx="48" cy="64" r="2.5" fill="#c084fc" />
-        <circle cx="144" cy="148" r="2.5" fill="#38bdf8" />
-      </svg>
-    </div>
-  );
-}
-
 export default function TeamSection() {
   const prefersReducedMotion = useReducedMotion();
 
@@ -144,10 +80,17 @@ export default function TeamSection() {
               </motion.div>
             </div>
 
-            {/* Antigravity Card */}
+            {/* Official Google Antigravity Card */}
             <div className="group flex flex-col items-center gap-4 text-center">
-              <div className="relative size-44 overflow-hidden rounded-2xl border grayscale transition-all duration-500 ease-out group-hover:scale-[1.03] group-hover:shadow-lg group-hover:grayscale-0 sm:size-52">
-                <AntigravityMark />
+              <div className="bg-muted/40 dark:bg-neutral-950 flex size-44 items-center justify-center rounded-2xl border transition-all duration-500 ease-out group-hover:scale-[1.03] group-hover:shadow-lg sm:size-52">
+                <Image
+                  src="/antigravity-logo.svg"
+                  alt="Google Antigravity logo"
+                  width={144}
+                  height={144}
+                  unoptimized
+                  className="size-32 object-contain grayscale transition-all duration-500 ease-out group-hover:scale-105 group-hover:grayscale-0 sm:size-36"
+                />
               </div>
               <div className="space-y-1">
                 <p className="text-base font-semibold tracking-tight">Antigravity</p>

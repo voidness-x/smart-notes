@@ -10,39 +10,33 @@ import CommandPalette from "@/components/ui/CommandPalette";
 import type { UserSummary } from "@/lib/types";
 import { SidebarTrigger } from "./sidebar";
 
-export default async function Header() {
-  const user = await getUser();
-  let userProfile: UserSummary | null = null;
-  let quickNotes: Array<{ id: string; title: string | null; tags: string[] }> = [];
+type Props = {
+  userProfile?: UserSummary | null;
+};
 
-  if (user) {
-    try {
-      const [profileResult, notesResult] = await Promise.all([
-        prisma.user.findUnique({
+export default async function Header({ userProfile: providedProfile }: Props) {
+  let userProfile: UserSummary | null = providedProfile ?? null;
+
+  if (providedProfile === undefined) {
+    const user = await getUser();
+    if (user) {
+      try {
+        const fetched = await prisma.user.findUnique({
           where: { id: user.id },
-          select: { id: true, email: true, name: true, avatarUrl: true, role: true },
-        }),
-        prisma.note.findMany({
-          where: {
-            archived: false,
-            OR: [
-              { authorId: user.id },
-              { collaborators: { some: { id: user.id } } },
-            ],
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            avatarUrl: true,
+            role: true,
           },
-          orderBy: { updatedAt: "desc" },
-          select: { id: true, title: true, tags: true },
-          take: 50,
-        }),
-      ]);
-
-      userProfile =
-        profileResult ??
-        (user.email ? await ensureUserRecord(user.id, user.email) : null);
-      quickNotes = notesResult;
-    } catch {
-      userProfile = null;
-      quickNotes = [];
+        });
+        userProfile =
+          fetched ??
+          (user.email ? await ensureUserRecord(user.id, user.email) : null);
+      } catch {
+        userProfile = null;
+      }
     }
   }
 
@@ -69,7 +63,7 @@ export default async function Header() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-        {userProfile && <CommandPalette notes={quickNotes} isStaff={isStaff} />}
+        {userProfile && <CommandPalette isStaff={isStaff} />}
         {userProfile ? (
           <ProfileButton user={userProfile} />
         ) : (

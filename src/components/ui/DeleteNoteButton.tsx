@@ -1,10 +1,11 @@
 "use client";
 
 import { useTransition } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteNoteAction } from "@/actions/notes";
+import useNote from "@/hooks/useNote";
 import type { NoteItem } from "@/lib/types";
 import {
   AlertDialog,
@@ -21,40 +22,45 @@ import { Button } from "@/components/ui/button";
 
 type Props = {
   noteId: string;
-  deleteNoteLocally?: (noteId: string) => void;
   allNotes?: NoteItem[];
 };
 
-export default function DeleteNoteButton({
-  noteId,
-  deleteNoteLocally,
-  allNotes,
-}: Props) {
+export default function DeleteNoteButton({ noteId, allNotes }: Props) {
   const router = useRouter();
-  const activeNoteId = useSearchParams().get("noteId") || "";
+  const pathname = usePathname();
+  const { activeNoteId, notes, removeNoteLocal, upsertNoteLocal, selectNote } =
+    useNote();
   const [isPending, startTransition] = useTransition();
 
   const handleDelete = () => {
+    const sourceList = allNotes ?? notes;
+    const backup = sourceList.find((n) => n.id === noteId);
+    const remaining = sourceList
+      .filter((n) => n.id !== noteId && !n.archived)
+      .sort(
+        (a, b) =>
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+      );
+
     startTransition(async () => {
-      deleteNoteLocally?.(noteId);
+      removeNoteLocal(noteId);
+      if (noteId === activeNoteId) {
+        const nextId = remaining[0]?.id ?? "";
+        if (pathname === "/notes") {
+          selectNote(nextId);
+        } else {
+          router.push(nextId ? `/notes?noteId=${nextId}` : "/notes");
+        }
+      }
+
       const { errorMessage } = await deleteNoteAction(noteId);
       if (errorMessage) {
+        if (backup) upsertNoteLocal(backup);
         toast.error("Delete failed", { description: errorMessage });
-        router.refresh();
         return;
       }
 
       toast.success("Note deleted");
-      if (noteId === activeNoteId && allNotes) {
-        const remaining = allNotes
-          .filter((n) => n.id !== noteId)
-          .sort(
-            (a, b) =>
-              new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-          );
-        router.push(remaining.length > 0 ? `/notes?noteId=${remaining[0].id}` : "/notes");
-      }
-      router.refresh();
     });
   };
 

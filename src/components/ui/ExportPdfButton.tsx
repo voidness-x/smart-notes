@@ -5,12 +5,11 @@ import { useRouter } from "next/navigation";
 import { Button } from "./button";
 import { exportNoteAsPdfAction } from "@/actions/notes";
 import { toast } from "sonner";
-import { User } from "@supabase/supabase-js";
 import useNote from "@/hooks/useNote";
 
 type Props = {
   noteId: string;
-  user: User | null;
+  user: { id: string; email?: string } | null;
 };
 
 export default function ExportPdfButton({ noteId, user }: Props) {

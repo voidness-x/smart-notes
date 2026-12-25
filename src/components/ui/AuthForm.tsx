@@ -42,7 +42,8 @@ export default function AuthForm({ type }: Props) {
           return;
         }
         toast.success("Logged in");
-        window.location.href = "/notes";
+        router.replace("/notes");
+        router.refresh();
         return;
       }
 

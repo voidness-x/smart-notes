@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { InfiniteSlider } from "@/components/ui/infinite-slider";
 import { ProgressiveBlur } from "@/components/ui/progressive-blur";
 import { getUser } from "@/auth/server";
+import AnimatedSmartNotesLogo from "@/components/ui/AnimatedSmartNotesLogo";
 import { HeroHeader } from "./header";
 
 const logos = [
@@ -29,16 +30,8 @@ export default async function HeroSection() {
 
           <div className="relative mx-auto max-w-6xl px-6 pb-20 pt-32 md:pb-28 md:pt-40">
             <div className="mx-auto max-w-3xl text-center">
-              <div className="bg-background/90 text-muted-foreground mb-6 inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium tracking-wide">
-                <span className="bg-foreground size-1.5 rounded-full" />
-                MONOCHROME WORKSPACE · AI READY
-              </div>
-
-              <h1 className="text-balance text-5xl font-semibold tracking-tight sm:text-6xl lg:text-7xl">
-                Write clearly.
-                <br />
-                Think in monochrome.
-              </h1>
+              <h1 className="sr-only">Smart Notes</h1>
+              <AnimatedSmartNotesLogo />
 
               <p className="text-muted-foreground mx-auto mt-6 max-w-xl text-pretty text-base leading-relaxed sm:text-lg">
                 A distraction-free notes workspace with color-coded notebooks,

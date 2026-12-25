@@ -3,7 +3,6 @@
 import { Fragment, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpIcon, Sparkles } from "lucide-react";
-import type { User } from "@supabase/supabase-js";
 import { askAIAboutNotesAction } from "@/actions/notes";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +24,11 @@ const QUICK_PROMPTS = [
 
 type Message = { question: string; answer?: string };
 
-export default function AskAIButton({ user }: { user: User | null }) {
+export default function AskAIButton({
+  user,
+}: {
+  user: { id: string; email?: string } | null;
+}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);

@@ -29,6 +29,13 @@ export const getUser = cache(async () => {
   try {
     const { url, anonKey } = getSupabaseConfig();
     if (!url || !anonKey) return null;
+
+    const cookieStore = await cookies();
+    const hasAuthCookie = cookieStore
+      .getAll()
+      .some((c) => c.name.startsWith("sb-"));
+    if (!hasAuthCookie) return null;
+
     const { auth } = await createClient();
     const { data, error } = await auth.getUser();
     if (error) return null;
